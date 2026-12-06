@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>选择角色音色 · Irodori</title>
+    <link rel="stylesheet" href="voices.css" />
+  </head>
+  <body>
+    <header class="top">
+      <div class="title-wrap">
+        <h1>选择角色音色</h1>
+        <p id="subtitle" class="subtitle">正在加载音色目录…</p>
+      </div>
+      <button id="closeBtn" class="icon-btn" title="关闭窗口" aria-label="关闭窗口">×</button>
+    </header>
+
+    <div class="toolbar">
+      <div class="search-wrap">
+        <span class="search-icon">⌕</span>
+        <input
+          id="search"
+          type="text"
+          placeholder="搜索中文名 / 日文名 / 英文名 / ID"
+          autocomplete="off"
+          spellcheck="false"
+        />
+      </div>
+      <select id="filterFaction" class="filter" aria-label="按阵营筛选">
+        <option value="">全部阵营</option>
+      </select>
+      <select id="filterRarity" class="filter" aria-label="按稀有度筛选">
+        <option value="">全部稀有度</option>
+      </select>
+      <select id="filterHull" class="filter" aria-label="按型号筛选">
+        <option value="">全部型号</option>
+      </select>
+      <button id="resetBtn" class="reset-btn" title="清除所有筛选">重置</button>
+    </div>
+
+    <div class="picked-bar" id="pickedBar">当前未选择音色</div>
+
+    <main id="grid" class="grid"></main>
+
+    <div id="empty" class="empty" hidden>没有匹配的音色，试试放宽筛选条件。</div>
+
+    <script src="voices.js"></script>
+  </body>
+</html>

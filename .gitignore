@@ -1,0 +1,15 @@
+# 诊断 / 测试生成的临时 Chrome profile 和截图
+.test-profile*/
+.diag-profile/
+.probe-google/
+*.log
+logs/
+
+# 本机隐私/临时文件
+*.local.json
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 打包产物（发布时单独生成）
+*.zip

@@ -1,0 +1,178 @@
+/* Gemini × Irodori 语音 —— 页面内样式 */
+
+:root {
+  --irodori-accent: #ff8a3d;
+  --irodori-accent-soft: rgba(255, 138, 61, 0.14);
+  --irodori-text: #1f1f1f;
+  --irodori-sub: #6b6b72;
+  --irodori-card-bg: rgba(255, 138, 61, 0.07);
+  --irodori-border: rgba(255, 138, 61, 0.28);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --irodori-text: #e8eaed;
+    --irodori-sub: #a8abb3;
+    --irodori-card-bg: rgba(255, 138, 61, 0.1);
+    --irodori-border: rgba(255, 138, 61, 0.34);
+  }
+}
+
+/* ---- 中文卡片 ---- */
+
+/* 只隐藏原文容器本身，卡片是它的兄弟节点，不参与这里的布局 */
+[data-irodori-zh='1'] {
+  display: none !important;
+}
+
+[data-irodori-zh='1'][data-irodori-raw='1'] {
+  display: block !important;
+}
+
+/* Gemini：卡片插在 .markdown 内部。隐藏正文的原有子节点，但保留卡片本身，
+   这样卡片继承 markdown 的宽度/缩进/对齐，和正常回复文本完全一致。 */
+.irodori-md-hidden > *:not(.irodori-card) {
+  display: none !important;
+}
+/* 点「原文」时把原文子节点放出来 */
+.irodori-md-hidden[data-irodori-raw='1'] > *:not(.irodori-card) {
+  display: revert !important;
+}
+/* 显示原文时只藏卡片的译文主体，保留按钮行——
+   之前是整张卡片 display:none，把「收起原文」也藏没了，点完原文就回不去。
+   原文放出后卡片仍在顶部，只剩一条按钮行，点「收起原文」即可切回译文。 */
+.irodori-md-hidden[data-irodori-raw='1'] .irodori-card-text {
+  display: none !important;
+}
+/* 只剩按钮行时收紧凑一点：去掉分隔线和多余内边距 */
+.irodori-md-hidden[data-irodori-raw='1'] .irodori-card {
+  padding: 8px 14px;
+}
+.irodori-md-hidden[data-irodori-raw='1'] .irodori-card-foot {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: none;
+}
+
+.irodori-card {
+  font-family: inherit;
+  font-size: 15px;
+  line-height: 1.75;
+  color: var(--irodori-text);
+  background: var(--irodori-card-bg);
+  border-left: 3px solid var(--irodori-accent);
+  border-radius: 10px;
+  padding: 12px 14px 8px;
+  margin: 2px 0 10px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.irodori-card-text {
+  white-space: pre-wrap;
+}
+
+.irodori-card-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--irodori-border);
+  flex-wrap: wrap;
+}
+
+.irodori-chip {
+  appearance: none;
+  border: 1px solid var(--irodori-border);
+  background: transparent;
+  color: var(--irodori-accent);
+  font-size: 12px;
+  line-height: 1;
+  padding: 5px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background 0.15s ease;
+}
+
+.irodori-chip:hover {
+  background: var(--irodori-accent-soft);
+}
+
+.irodori-status {
+  font-size: 12px;
+  color: var(--irodori-sub);
+  margin-left: auto;
+}
+
+.irodori-status[data-kind='ok'] {
+  color: #2e9e6b;
+}
+
+.irodori-status[data-kind='err'] {
+  color: #e05b5b;
+}
+
+.irodori-status[data-kind='warn'] {
+  color: #d99226;
+}
+
+.irodori-status[data-kind='busy']::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+  border: 2px solid var(--irodori-accent);
+  border-top-color: transparent;
+  animation: irodori-spin 0.8s linear infinite;
+  vertical-align: -1px;
+}
+
+@keyframes irodori-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ---- toast ---- */
+
+#irodori-toast-host {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 2147483647;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.irodori-toast {
+  max-width: 320px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #fff;
+  background: rgba(32, 33, 38, 0.94);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.28);
+  opacity: 1;
+  transform: translateY(0);
+  transition: opacity 0.3s ease, transform 0.3s ease;
+}
+
+.irodori-toast-warn {
+  background: rgba(196, 126, 20, 0.95);
+}
+
+.irodori-toast-err {
+  background: rgba(190, 60, 60, 0.95);
+}
+
+.irodori-toast-out {
+  opacity: 0;
+  transform: translateY(6px);
+}
