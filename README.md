@@ -1,4 +1,6 @@
 # Irodori Voice
+<img width="381" height="614" alt="image" src="https://github.com/user-attachments/assets/076f420f-f863-449e-97a8-d043a380e76d" />
+<img width="845" height="552" alt="image" src="https://github.com/user-attachments/assets/3c3490da-5bf1-49ce-9d5a-1595eaa384c3" />
 
 让 Gemini、DeepSeek 和 Google 搜索的 AI 模式用 Irodori-TTS 说话，并且强制它们按
 「日语台词 + 中文翻译」的格式回复。
