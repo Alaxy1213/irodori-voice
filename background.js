@@ -45,6 +45,8 @@ const DEFAULT_SETTINGS = {
   zhOnly: true,
   autoPlay: true,
   playbackRate: 1,
+  // 合成语速：0.5–1.5 倍，传给后端 /tts/reply 的 speed 参数（1.0 原速）
+  synthSpeed: 1,
   volume: 1
 };
 
@@ -320,7 +322,9 @@ function clipKey(site, cfg, reply) {
     backend: cfg.backend,
     refWav: cfg.refWav,
     refStart: cfg.refStart,
-    refEnd: cfg.refEnd
+    refEnd: cfg.refEnd,
+    // 合成语速不同 → 音频完全不同，必须分开缓存
+    speed: cfg.speed
   });
   return hash(base) + ':' + hash(reply);
 }
@@ -331,7 +335,7 @@ function clipKey(site, cfg, reply) {
  * 把 Gemini 的整段回复交给 /tts/reply，拿回中文译文 + wav 字节。
  * 返回的 audio 是 base64，播放端用 blob URL，避免二级请求再踩一次跨域。
  */
-async function synthesize({ reply, voice, backend, refWav, refStart, refEnd, endpoint }) {
+async function synthesize({ reply, voice, backend, refWav, refStart, refEnd, speed, endpoint }) {
   const base = trimBase(endpoint);
   const started = Date.now();
   let resp, data;
@@ -342,6 +346,13 @@ async function synthesize({ reply, voice, backend, refWav, refStart, refEnd, end
     backend: backend || 'legacy',
     response_format: 'json'
   };
+
+  // 合成语速（0.5–1.5）：后端 /tts/reply 的 speed，1.0 为原速。
+  // 只在有效范围内传，避免旧版服务收到未知/越界参数报错。
+  const sp = Number(speed);
+  if (Number.isFinite(sp) && sp >= 0.5 && sp <= 1.5 && Math.abs(sp - 1) > 0.001) {
+    payload.speed = sp;
+  }
 
   // clone 模式必须带参考音频；moear 模式下如果带了 ref_wav 会覆盖清单音色
   if (refWav) {
@@ -588,7 +599,9 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           backend: msg.backend || cfg.backend,
           refWav: msg.refWav !== undefined ? msg.refWav : cfg.refWav,
           refStart: msg.refStart !== undefined ? msg.refStart : cfg.refStart,
-          refEnd: msg.refEnd !== undefined ? msg.refEnd : cfg.refEnd
+          refEnd: msg.refEnd !== undefined ? msg.refEnd : cfg.refEnd,
+          // 合成语速：全局设置；msg.speed 可覆盖（测试/手动指定）
+          speed: msg.speed !== undefined ? msg.speed : settings.synthSpeed
         };
         const key = clipKey(site, useCfg, msg.reply);
 
@@ -615,6 +628,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           refWav: useCfg.refWav,
           refStart: useCfg.refStart,
           refEnd: useCfg.refEnd,
+          speed: useCfg.speed,
           endpoint: settings.endpoint
         });
         if (result && result.ok) {

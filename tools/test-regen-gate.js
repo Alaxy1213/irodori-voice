@@ -49,7 +49,7 @@ ok('Google AI: .tonYlb 被识别为回复节点', googleFn(nodeWith({ classes: [
 ok('Google AI: .ds-message 不算回复节点', googleFn(nodeWith({ classes: ['ds-message'] })) === false);
 
 // ---- 2) 点击监听器不再被 !IS_DS 挡住 ----
-const clickStart = src.indexOf("document.addEventListener(\n    'click',");
+const clickStart = src.search(/document\.addEventListener\(\s*\n\s*'click',/);
 const clickEnd = src.indexOf('/* -------------------------------------------------- 隐藏气泡里的提示词段 */');
 if (clickStart < 0 || clickEnd < 0) {
   console.error('找不到点击监听器区段，content.js 结构改了？');
@@ -75,7 +75,7 @@ ok('noteSend 把 allowAutoSpeak 置为 true', /allowAutoSpeak\s*=\s*true/.test(n
 // DeepSeek 新会话发第一条消息后 URL 立刻带上会话 id，也是一次 route change；
 // 以前无条件 allowAutoSpeak=false，把刚开的闸门又关了 → 回复只出卡片不念。
 const tickStart = src.indexOf('function tick()');
-const routeEnd = src.indexOf("return;\n    }\n    if (!S.enabled)", tickStart);
+const routeEnd = src.search(/return;\s*\n\s*\}\s*\n\s*if \(!S\.enabled\)/);
 const routeSrc = routeEnd > tickStart ? src.slice(tickStart, routeEnd) : '';
 ok('路由分支存在', !!routeSrc);
 ok(

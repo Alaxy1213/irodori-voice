@@ -92,11 +92,22 @@
 
     <div class="field compact">
       <div class="field-head">
-        <span class="label">语速</span>
+        <span class="label">合成语速</span>
+        <span id="synthSpeedVal" class="mono">1.00×</span>
+      </div>
+      <input type="range" id="synthSpeed" min="0.5" max="1.5" step="0.05" />
+      <p class="tip">模型按这个语速重新合成（0.5–1.5×），比单纯播放加速更自然。</p>
+    </div>
+
+    <details class="hint-box">
+      <summary>播放倍速（高级）</summary>
+      <div class="field-head">
+        <span class="label">播放倍速</span>
         <span id="rateVal" class="mono">1.00×</span>
       </div>
       <input type="range" id="rate" min="0.6" max="1.8" step="0.05" />
-    </div>
+      <p class="tip">只改变已生成音频的播放速度，音高/音色会变；一般保持 1.00× 即可。</p>
+    </details>
 
     <details class="hint-box">
       <summary>格式提示词<span id="hintSite" class="hint-site"></span>（每次发送自动附加）</summary>

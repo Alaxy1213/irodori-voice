@@ -131,6 +131,10 @@ function fill() {
   $('autoPlay').checked = !!S.autoPlay;
   $('rate').value = String(S.playbackRate ?? 1);
   $('rateVal').textContent = Number(S.playbackRate ?? 1).toFixed(2) + '×';
+  if ($('synthSpeed')) {
+    $('synthSpeed').value = String(S.synthSpeed ?? 1);
+    $('synthSpeedVal').textContent = Number(S.synthSpeed ?? 1).toFixed(2) + '×';
+  }
   if ($('endpoint')) $('endpoint').value = S.endpoint || 'http://127.0.0.1:7860';
 
   // 提示词按站点分开：Gemini 用标签版，DeepSeek / Google AI 用行标版
@@ -397,6 +401,13 @@ function bind() {
     $('rateVal').textContent = v.toFixed(2) + '×';
     save({ playbackRate: v });
   });
+  if ($('synthSpeed')) {
+    $('synthSpeed').addEventListener('input', () => {
+      const v = Number($('synthSpeed').value);
+      $('synthSpeedVal').textContent = v.toFixed(2) + '×';
+      save({ synthSpeed: v });
+    });
+  }
 
   $('hint').addEventListener('change', () => save({ [hintKey()]: $('hint').value }));
   $('resetHint').addEventListener('click', () => {
@@ -573,6 +584,7 @@ async function detectSite() {
       voice: 'albion',
       siteVoices: {},
       playbackRate: 1,
+      synthSpeed: 1,
       hintText: DEFAULT_HINT,
       hintTextDs: DEFAULT_HINT_DS
     };
