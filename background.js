@@ -27,26 +27,30 @@ const DEFAULT_SETTINGS = {
   favVoices: [],
   recentVoices: [],
 
-  version: 4, // 提示词协议版本：4=四段式（多语速）。老设置见 maybeUpgradeHints。
+  version: 5, // 提示词协议版本：5=带数值锚点的语速（比 v4 的模糊描述准确）。
   formatEnabled: true,
   hintText:
     '⟦VOICE⟧ 下面四行是格式示例，不是要你复述的内容。请按我的问题回答，' +
     '只输出这四段，每个标签都必须闭合，标签之外不要任何文字、寒暄、解释或 Markdown。' +
-    '语速根据你的回答内容决定（兴奋/快=数字大，平静/慢=数字小），范围 0.5–1.5：' +
+    '语速按用户的话选：没提速度=1.0；“慢一点/轻声/疲惫/难过”=0.7；“稍快/兴奋”=1.2；' +
+    '“快点/再快”=1.4；“最快/超速”=1.5；“太快了/慢些”=0.8。' +
+    '用户说“太快了”就一定要降到 1.0 以下，不要只降到 0.9；不要凭情绪自己加减。' +
     '<caption_ja>明るく弾んだ声で、早口に、話す。</caption_ja>' +
     '<text_ja>おかえりなさい、指揮官。</text_ja>' +
     '<text_zh>欢迎回来，指挥官。</text_zh>' +
-    '<speed>1.2</speed>',
+    '<speed>1.0</speed>',
 
   // DeepSeek 用行标版：它的 markdown 渲染器可能把 <caption_ja> 这种未知标签吃掉
   hintTextDs:
     '⟦VOICE⟧ 下面四行是格式示例，不是要你复述的内容。请按我的问题回答，' +
     '只输出这四行，每行以固定词开头，不要任何其他文字、寒暄、解释或 Markdown。' +
-    '语速根据你的回答内容决定（兴奋/快=数字大，平静/慢=数字小），范围 0.5–1.5：\n' +
+    '语速按用户的话选：没提速度=1.0；“慢一点/轻声/疲惫/难过”=0.7；“稍快/兴奋”=1.2；' +
+    '“快点/再快”=1.4；“最快/超速”=1.5；“太快了/慢些”=0.8。' +
+    '用户说“太快了”就一定要降到 1.0 以下，不要只降到 0.9；不要凭情绪自己加减。\n' +
     '情绪描述：明るく弾んだ声で、早口に、話す。\n' +
     '台词：おかえりなさい、指揮官。\n' +
     '翻译：欢迎回来，指挥官。\n' +
-    '语速：1.2',
+    '语速：1.0',
   zhOnly: true,
   autoPlay: true,
   playbackRate: 1,
@@ -129,8 +133,24 @@ function log(...args) {
 
 /* ---------------------------------------------------------------- settings */
 
-// 旧版三段式默认提示词（v3 及以前）。只在这些"原封不动的旧默认"上自动升级，
-// 用户自己改过的提示词绝不动。
+// 旧版默认提示词（v3 三段式、v4 四段式模糊语速）。只在"原封不动的旧默认"上
+// 自动升级到 v5（带数值锚点），用户自己改过的提示词绝不动。
+const OLD_HINT_TEXT_V4 =
+  '⟦VOICE⟧ 下面四行是格式示例，不是要你复述的内容。请按我的问题回答，' +
+  '只输出这四段，每个标签都必须闭合，标签之外不要任何文字、寒暄、解释或 Markdown。' +
+  '语速根据你的回答内容决定（兴奋/快=数字大，平静/慢=数字小），范围 0.5–1.5：' +
+  '<caption_ja>明るく弾んだ声で、早口に、話す。</caption_ja>' +
+  '<text_ja>おかえりなさい、指揮官。</text_ja>' +
+  '<text_zh>欢迎回来，指挥官。</text_zh>' +
+  '<speed>1.2</speed>';
+const OLD_HINT_DS_V4 =
+  '⟦VOICE⟧ 下面四行是格式示例，不是要你复述的内容。请按我的问题回答，' +
+  '只输出这四行，每行以固定词开头，不要任何其他文字、寒暄、解释或 Markdown。' +
+  '语速根据你的回答内容决定（兴奋/快=数字大，平静/慢=数字小），范围 0.5–1.5：\n' +
+  '情绪描述：明るく弾んだ声で、早口に、話す。\n' +
+  '台词：おかえりなさい、指揮官。\n' +
+  '翻译：欢迎回来，指挥官。\n' +
+  '语速：1.2';
 const OLD_HINT_TEXT =
   '⟦VOICE⟧ 下面三行是格式示例，不是要你复述的内容。请按我的问题回答，' +
   '只输出这三段，每个标签都必须闭合，标签之外不要任何文字、寒暄、解释或 Markdown：' +
@@ -148,10 +168,11 @@ function maybeUpgradeHints(settings) {
   // 只有整段等于旧默认（或末尾只差标点空白）才升级；自定义提示词保持原样。
   const norm = (s) => String(s || '').replace(/\s+/g, '').trim();
   const patch = {};
-  if (settings.hintText && norm(settings.hintText) === norm(OLD_HINT_TEXT)) {
+  const isOld = (v, a, b) => v && (norm(v) === norm(a) || (b && norm(v) === norm(b)));
+  if (isOld(settings.hintText, OLD_HINT_TEXT, OLD_HINT_TEXT_V4)) {
     patch.hintText = DEFAULT_SETTINGS.hintText;
   }
-  if (settings.hintTextDs && norm(settings.hintTextDs) === norm(OLD_HINT_DS)) {
+  if (isOld(settings.hintTextDs, OLD_HINT_DS, OLD_HINT_DS_V4)) {
     patch.hintTextDs = DEFAULT_SETTINGS.hintTextDs;
   }
   return Object.keys(patch).length ? { ...settings, ...patch } : settings;

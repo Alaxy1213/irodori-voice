@@ -109,11 +109,11 @@
       <p class="tip">只改变已生成音频的播放速度，音高/音色会变；一般保持 1.00× 即可。</p>
     </details>
 
-    <details class="hint-box">
-      <summary>格式提示词<span id="hintSite" class="hint-site"></span>（每次发送自动附加）</summary>
-      <textarea id="hint" rows="5" spellcheck="false"></textarea>
+    <details class="hint-box" open>
+      <summary>格式提示词<span id="hintSite" class="hint-site"></span>（可编辑，每次发送自动附加）</summary>
+      <textarea id="hint" rows="9" spellcheck="false"></textarea>
       <div class="hint-foot">
-        <span class="tip">开头要带 ⟦VOICE⟧ 标记，插件靠它隐藏气泡里的这段。</span>
+        <span class="tip">改完直接生效，不用刷新页面。开头要带 ⟦VOICE⟧，插件靠它隐藏这段。</span>
         <button id="resetHint" class="mini">恢复默认</button>
       </div>
     </details>

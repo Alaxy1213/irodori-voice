@@ -54,5 +54,14 @@ const oldHint = '⟦VOICE⟧ 下面三行是格式示例，不是要你复述的
 ok('旧默认提示词自动升级到四段式', migrate({ hintText: oldHint }).hintText === 'NEW4');
 ok('用户自定义提示词不被覆盖', migrate({ hintText: '我的自定义' }).hintText === '我的自定义');
 
+// v5 提示词用数值锚点（模型映射更准），且编辑区默认展开
+ok('提示词有数值锚点「快点=1.4」', /快点.*1\.4/.test(bg));
+ok('提示词明确「太快了降到1.0以下」', /太快了.*降到 1\.0 以下/.test(bg));
+ok('提示词示例语速改为中性 1.0', /<speed>1\.0<\/speed>/.test(bg) && /语速：1\.0/.test(bg));
+ok('v4 旧默认也纳入迁移', /OLD_HINT_TEXT_V4/.test(bg) && /OLD_HINT_DS_V4/.test(bg));
+const ph5 = fs.readFileSync(path.join(root, 'popup.html'), 'utf8');
+ok('提示词编辑区默认展开', /class="hint-box" open/.test(ph5));
+ok('提示词编辑区标注可编辑', /可编辑，每次发送自动附加/.test(ph5));
+
 if (fails) { console.error(`\n${fails} 项失败`); process.exit(1); }
 console.log('\n全部通过：合成语速 API / 缓存 / UI 三条链路已打通。');
