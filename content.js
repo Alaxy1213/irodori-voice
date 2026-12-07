@@ -1540,7 +1540,7 @@
     const raw = last ? extractText(last) : '';
     const parsed = raw ? parseProtocol(raw) : { caption: '', ja: '', zh: '' };
     return {
-      build: '1.2.2', // 用来确认页面跑的是不是最新版（改动后 F5 才会更新）
+      build: '1.2.3', // 用来确认页面跑的是不是最新版（改动后 F5 才会更新）
       site: SITE_NAME,
       editor: !!editor(),
       editorTag: editor() ? editor().tagName : null,

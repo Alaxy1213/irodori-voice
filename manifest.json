@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Irodori Voice",
-  "version": "1.2.2",
+  "version": "1.2.3",
   "description": "让 Gemini / DeepSeek / Google AI 用本地 Irodori-TTS 朗读回复：自动约束三段式格式、只显示中文、合成后排队播放。",
   "minimum_chrome_version": "116",
   "permissions": ["storage", "offscreen"],

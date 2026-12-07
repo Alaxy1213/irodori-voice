@@ -29,10 +29,10 @@ ok('clipKey 含 speed（不同语速分开缓存）', /speed: cfg\.speed/.test(b
 ok('tts handler 从 settings.synthSpeed 取值', /speed: msg\.speed !== undefined \? msg\.speed : settings\.synthSpeed/.test(bg));
 ok('synthesize 调用传入 useCfg.speed', /speed: useCfg\.speed/.test(bg));
 // UI
-ok('UI 有合成语速滑块（0.5–1.5）', /id="synthSpeed" min="0\.5" max="1\.5"/.test(ph));
-ok('UI 有播放倍速高级项（保留）', /id="rate" min="0\.6" max="1\.8"/.test(ph));
-ok('popup 载入已保存的合成语速', /\$\('synthSpeed'\)\.value = String\(S\.synthSpeed \?\? 1\)/.test(pu));
-ok('popup 保存合成语速', /save\(\{ synthSpeed: v \}\)/.test(pu));
+ok('UI 已移除合成语速滑块（语速由模型给出）', !/id="synthSpeed"/.test(ph));
+ok('UI 已移除播放倍速滑块', !/id="rate"/.test(ph));
+ok('popup 访问滑块元素都有存在性保护', /if \(\$\('rate'\)\)/.test(pu) && /if \(\$\('synthSpeed'\)\)/.test(pu));
+ok('后台保留 synthSpeed 兜底（模型没给语速时用）', /settings\.synthSpeed/.test(bg));
 // content 默认值兜底
 ok('content 默认设置含 synthSpeed', /synthSpeed: 1,/.test(cs));
 

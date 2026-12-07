@@ -129,8 +129,12 @@ function fill() {
   $('formatEnabled').checked = !!S.formatEnabled;
   $('zhOnly').checked = !!S.zhOnly;
   $('autoPlay').checked = !!S.autoPlay;
-  $('rate').value = String(S.playbackRate ?? 1);
-  $('rateVal').textContent = Number(S.playbackRate ?? 1).toFixed(2) + '×';
+  // 语速滑块已移除（语速由模型在回复里给出）；后台默认值保留作兜底。
+  // 元素可能不存在（旧缓存），所有访问都要保护。
+  if ($('rate')) {
+    $('rate').value = String(S.playbackRate ?? 1);
+    $('rateVal').textContent = Number(S.playbackRate ?? 1).toFixed(2) + '×';
+  }
   if ($('synthSpeed')) {
     $('synthSpeed').value = String(S.synthSpeed ?? 1);
     $('synthSpeedVal').textContent = Number(S.synthSpeed ?? 1).toFixed(2) + '×';
@@ -396,11 +400,13 @@ function bind() {
     saveVoice({ refEnd: v });
   });
 
-  $('rate').addEventListener('input', () => {
-    const v = Number($('rate').value);
-    $('rateVal').textContent = v.toFixed(2) + '×';
-    save({ playbackRate: v });
-  });
+  if ($('rate')) {
+    $('rate').addEventListener('input', () => {
+      const v = Number($('rate').value);
+      $('rateVal').textContent = v.toFixed(2) + '×';
+      save({ playbackRate: v });
+    });
+  }
   if ($('synthSpeed')) {
     $('synthSpeed').addEventListener('input', () => {
       const v = Number($('synthSpeed').value);
