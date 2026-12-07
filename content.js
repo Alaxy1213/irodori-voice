@@ -760,8 +760,19 @@
         const ed = editor();
         if (ed) inEditorArea = !!(ed.closest('form') && e.target.closest('form') === ed.closest('form'));
       }
-      const dsToolbarClick = IS_TA && clickedButton && !inEditorArea;
+      // 侧边栏的历史会话/导航点击也会命中 button，但它们不是"重新生成"，
+      // 不能开闸——否则点开一个历史对话就会自动念它的最后一条（用户实测）。
+      let inSidebar = false;
+      if (IS_TA) {
+        const sidebar = e.target.closest(
+          'nav, aside, [class*="sidebar"], [class*="side-bar"], [class*="conversation-list"], [class*="history-list"]'
+        );
+        inSidebar = !!sidebar;
+      }
+      const dsToolbarClick = IS_TA && clickedButton && !inEditorArea && !inSidebar;
       if (!inReply && !semantic && !dsToolbarClick) return;
+      // 同样：落在侧边栏的 inReply/semantic 也不开闸（历史列表项可能带 reply class）
+      if (inSidebar && !semantic) return;
       log('send: 回复区点击，重开朗读窗口');
       noteSend();
     },
@@ -960,6 +971,9 @@
   // 去重改用"日语台词"而不是整段原文：解析从失败变成功、或重新生成时原文
   // 可能没变但台词变了，用整段原文会把朗读挡掉（用户实测：修好解析仍不念）。
   let spokenJa = '';
+  // 页面加载时的最后一条回复原文（"启动基线"）。刷新/重开看到的这条语音
+  // 永远不自动念——即使闸门被意外打开（如 SPA 自动触发的 click）也挡住。
+  let bootRaw = '';
   let lastCardScan = 0;
 
   /**
@@ -1039,6 +1053,7 @@
       if (!justSent) {
         const first = indexOfLastResponse();
         spokenText = first ? extractText(first) : '';
+        bootRaw = spokenText; // 切到历史对话：这条也设为基线，绝不自动念
         spokenJa = first ? (parseProtocol(spokenText).ja || '') : ''; // 台词基线，别念历史
         allowAutoSpeak = false; // 真正的切对话不算"发消息"，别自动念
       }
@@ -1101,6 +1116,13 @@
     // 刷新页面、切到历史对话都走不到这里，只会渲染卡片等用户点重播。
     if (!allowAutoSpeak) {
       spokenText = raw; // 记住它，避免后续误判
+      return;
+    }
+    // 双保险：如果这条就是页面加载时看到的那条（启动基线），无论闸门
+    // 因为什么被打开（DeepSeek SPA 自动 click / 恢复焦点等），都不自动念。
+    // 真正的朗读必须发生在本页面会话里"发送后出现的新回复"上。
+    if (bootRaw && raw === bootRaw) {
+      log('blocked auto-speak on boot baseline');
       return;
     }
     // 用户刚操作过，但这条还是发送前的旧回复（上一条语音没播完就发下一条时常见）：
@@ -1499,7 +1521,7 @@
     const raw = last ? extractText(last) : '';
     const parsed = raw ? parseProtocol(raw) : { caption: '', ja: '', zh: '' };
     return {
-      build: '1.1.0', // 用来确认页面跑的是不是最新版（改动后 F5 才会更新）
+      build: '1.1.1', // 用来确认页面跑的是不是最新版（改动后 F5 才会更新）
       site: SITE_NAME,
       editor: !!editor(),
       editorTag: editor() ? editor().tagName : null,
@@ -1647,6 +1669,8 @@
     // 之后用户发送、重新生成、切版本产生的新文本与它不同，就会被念。
     const last = indexOfLastResponse();
     spokenText = last ? extractText(last) : '';
+    bootRaw = spokenText; // 启动基线：这条永远不自动念，刷新/重开页面的最后一条
+    spokenJa = last ? (parseProtocol(spokenText).ja || '') : ''; // 台词基线也要设，否则漏挡
     // 立刻给历史回复（含最后一条）补卡片+重播按钮，不等第一次 tick
     renderHistoryCards();
     startLoop();

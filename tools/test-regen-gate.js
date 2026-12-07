@@ -105,8 +105,18 @@ ok('extractText 先取新鲜值', /const fresh = extractTextFresh\(el\);\s*if \(
 ok('缓存只在活取不到时兜底', /return rawTextCache\.get\(el\) \|\| '';/.test(extSrc));
 ok('Gemini 用克隆提取（隐藏后照样取得到）', /cloneNode\(true\)/.test(extSrc));
 
+
+// 刷新/重开页面、点侧边栏历史对话都不该自动念最后一条（启动基线 + 侧边栏排除）
+const fullSrc = fs.readFileSync(path.join(__dirname, '..', 'content.js'), 'utf8');
+ok('存在启动基线 bootRaw', /let bootRaw = '';/.test(fullSrc));
+ok('init 里把最后一条设为启动基线', /bootRaw = spokenText; \/\/ 启动基线/.test(fullSrc));
+ok('init 里同时设台词基线', /spokenJa = last \? \(parseProtocol\(spokenText\)\.ja \|\| ''\)/.test(fullSrc));
+ok('切对话时更新启动基线', /bootRaw = spokenText; \/\/ 切到历史对话/.test(fullSrc));
+ok('tick 里挡住启动基线的自动朗读', /if \(bootRaw && raw === bootRaw\) \{[\s\S]{0,120}return;/.test(fullSrc));
+ok('click 监听排除侧边栏（历史会话点击不开闸）', /inSidebar = !!sidebar/.test(fullSrc) && /!inSidebar/.test(fullSrc));
+
 if (fails) {
   console.error(`\n${fails} 项失败`);
   process.exit(1);
 }
-console.log('\n全部通过：两站点重新生成会开闸；新会话首条消息不关闸；卡片丢失快速补回。');
+console.log('\n全部通过：重新生成开闸 + 刷新/历史不自动念。');
