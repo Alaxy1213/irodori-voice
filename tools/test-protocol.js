@@ -121,6 +121,22 @@ const cases = [
     name: '完全没按格式（兜底成中文）',
     input: '好的，我来解释一下这个问题。',
     want: { caption: '', ja: '', zh: '好的，我来解释一下这个问题。' }
+  },
+  {
+    name: '标签版带语速 <speed>',
+    input:
+      '<caption_ja>明るく話す。</caption_ja>' +
+      '<text_ja>こんにちは。</text_ja>' +
+      '<text_zh>你好。</text_zh>' +
+      '<speed>1.3</speed>',
+    want: { caption: '明るく話す。', ja: 'こんにちは。', zh: '你好。' },
+    wantSpeed: 1.3
+  },
+  {
+    name: '行标版四行带语速',
+    input: '情绪描述：明るく話す。\n台词：こんにちは。\n翻译：你好。\n语速：0.8',
+    want: { caption: '明るく話す。', ja: 'こんにちは。', zh: '你好。' },
+    wantSpeed: 0.8
   }
 ];
 
@@ -128,6 +144,9 @@ let failed = 0;
 for (const c of cases) {
   const got = parseProtocol(c.input);
   const diffs = [];
+  if (c.wantSpeed !== undefined && got.speed !== c.wantSpeed) {
+    diffs.push(`  speed: 期望 ${c.wantSpeed} / 实际 ${got.speed}`);
+  }
   for (const key of ['caption', 'ja', 'zh']) {
     if ((got[key] || '') !== (c.want[key] || '')) {
       diffs.push(`  ${key}: 期望 ${JSON.stringify(c.want[key])} / 实际 ${JSON.stringify(got[key])}`);

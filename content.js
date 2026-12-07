@@ -1178,12 +1178,12 @@
    * 分行 / 同行两种写法都能解析。
    */
   const LABEL_RE =
-    /(情绪描述|情緒描述|情緒|情绪|台词|台詞|日语台词|日語台詞|翻译|翻譯|中文翻译|中文翻譯|中文)[：:]\s*/g;
+    /(情绪描述|情緒描述|情緒|情绪|台词|台詞|日语台词|日語台詞|翻译|翻譯|中文翻译|中文翻譯|中文|语速|語速|speed)[：:]\s*/gi;
   const NEXT_LABEL_RE =
-    /(?:情绪描述|情緒描述|情緒|情绪|台词|台詞|日语台词|日語台詞|翻译|翻譯|中文翻译|中文翻譯|中文)[：:]/;
+    /(?:情绪描述|情緒描述|情緒|情绪|台词|台詞|日语台词|日語台詞|翻译|翻譯|中文翻译|中文翻譯|中文|语速|語速|speed)[：:]/i;
 
   function parseLabeledLines(text) {
-    const out = { caption: '', ja: '', zh: '' };
+    const out = { caption: '', ja: '', zh: '', speed: null };
     const clean = String(text || '')
       .replace(/\r/g, '')
       // 去掉 markdown 加粗标记，否则 "**台词：**" 里的星号会干扰
@@ -1208,7 +1208,10 @@
     for (const hit of hits) {
       if (/情绪|情緒/.test(hit.label)) out.caption = hit.value;
       else if (/台词|台詞/.test(hit.label)) out.ja = hit.value;
-      else out.zh = hit.value;
+      else if (/语速|語速|speed/i.test(hit.label)) {
+        const n = Number(String(hit.value).replace(/[^\d.]/g, ''));
+        if (Number.isFinite(n) && n >= 0.5 && n <= 1.5) out.speed = n;
+      } else out.zh = hit.value;
     }
     return out;
   }
@@ -1218,18 +1221,25 @@
     let caption = grabTag(text, ['caption_ja', 'caption_jp', 'caption', 'emotion_ja']);
     let ja = grabTag(text, ['text_ja', 'text_jp', 'japanese', 'ja']);
     let zh = grabTag(text, ['text_zh', 'text_cn', 'translation', 'zh', 'cn']);
+    // 模型给出的语速：标签版 <speed> 或行标版「语速：」
+    let speed = null;
+    const speedRaw = grabTag(text, ['speed', '语速', '語速']);
+    const numOf = (s) => {
+      const n = Number(String(s || '').replace(/[^\d.]/g, ''));
+      return Number.isFinite(n) && n >= 0.5 && n <= 1.5 ? n : null;
+    };
+    if (speedRaw) speed = numOf(speedRaw);
 
-    if (!ja || !zh) {
-      const labeled = parseLabeledLines(text);
-      caption = caption || labeled.caption;
-      ja = ja || labeled.ja;
-      zh = zh || labeled.zh;
-    }
+    const labeled = parseLabeledLines(text);
+    caption = caption || labeled.caption;
+    ja = ja || labeled.ja;
+    zh = zh || labeled.zh;
+    speed = speed || labeled.speed;
     if (!ja && !zh) {
       // 完全没按格式：整段当中文，只朗读不了，但至少能显示
       zh = text.slice(0, 2000);
     }
-    return { caption, ja, zh };
+    return { caption, ja, zh, speed };
   }
 
   /**
@@ -1243,7 +1253,11 @@
     if (/<text_ja\b/i.test(text) || /<text_zh\b/i.test(text)) {
       return /<\/text_ja\s*>/i.test(text) && /<\/text_zh\s*>/i.test(text);
     }
-    return /(台词|台詞|日语台词|日語台詞)[：:]/.test(text) && /(翻译|翻譯|中文)[：:]/.test(text);
+    const done = /(台词|台詞|日语台词|日語台詞)[：:]/.test(text) && /(翻译|翻譯|中文)[：:]/.test(text);
+    if (!done) return false;
+    // 模型若在翻译之后还写了「语速：」，等它到齐再念——否则会用默认语速先播，
+    // 模型给的语速就白写了。但若模型压根没写语速，2.5 秒兜底（见 tick）照常播。
+    return !/(语速|語速|speed)[：:]/i.test(text) || /(语速|語速|speed)[：:]\s*[\d.]+/i.test(text);
   }
 
   /* --------------------------------------------------------------- 渲染中文 */
@@ -1464,7 +1478,11 @@
       return;
     }
     setCardStatus(card, '合成中…', 'busy');
-    const res = await sendMsg({ type: 'tts', reply: buildReply(parsed), site: SITE_NAME });
+    // 模型给出的语速优先；没给就用控制台里手动设的合成语速。
+    // background 收到 msg.speed 会覆盖设置值，并把它计入缓存 key。
+    const ttsMsg = { type: 'tts', reply: buildReply(parsed), site: SITE_NAME };
+    if (parsed.speed) ttsMsg.speed = parsed.speed;
+    const res = await sendMsg(ttsMsg);
     if (!res || !res.ok) {
       if (res && res.code === 'CONTEXT_GONE') {
         setCardStatus(card, '扩展已更新，请刷新页面', 'err');
@@ -1522,7 +1540,7 @@
     const raw = last ? extractText(last) : '';
     const parsed = raw ? parseProtocol(raw) : { caption: '', ja: '', zh: '' };
     return {
-      build: '1.2.0', // 用来确认页面跑的是不是最新版（改动后 F5 才会更新）
+      build: '1.2.1', // 用来确认页面跑的是不是最新版（改动后 F5 才会更新）
       site: SITE_NAME,
       editor: !!editor(),
       editorTag: editor() ? editor().tagName : null,

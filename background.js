@@ -27,21 +27,26 @@ const DEFAULT_SETTINGS = {
   favVoices: [],
   recentVoices: [],
 
+  version: 4, // 提示词协议版本：4=四段式（多语速）。老设置见 maybeUpgradeHints。
   formatEnabled: true,
   hintText:
-    '⟦VOICE⟧ 下面三行是格式示例，不是要你复述的内容。请按我的问题回答，' +
-    '只输出这三段，每个标签都必须闭合，标签之外不要任何文字、寒暄、解释或 Markdown：' +
+    '⟦VOICE⟧ 下面四行是格式示例，不是要你复述的内容。请按我的问题回答，' +
+    '只输出这四段，每个标签都必须闭合，标签之外不要任何文字、寒暄、解释或 Markdown。' +
+    '语速根据你的回答内容决定（兴奋/快=数字大，平静/慢=数字小），范围 0.5–1.5：' +
     '<caption_ja>明るく弾んだ声で、早口に、話す。</caption_ja>' +
     '<text_ja>おかえりなさい、指揮官。</text_ja>' +
-    '<text_zh>欢迎回来，指挥官。</text_zh>',
+    '<text_zh>欢迎回来，指挥官。</text_zh>' +
+    '<speed>1.2</speed>',
 
   // DeepSeek 用行标版：它的 markdown 渲染器可能把 <caption_ja> 这种未知标签吃掉
   hintTextDs:
-    '⟦VOICE⟧ 下面三行是格式示例，不是要你复述的内容。请按我的问题回答，' +
-    '只输出这三行，每行以固定词开头，不要任何其他文字、寒暄、解释或 Markdown：\n' +
+    '⟦VOICE⟧ 下面四行是格式示例，不是要你复述的内容。请按我的问题回答，' +
+    '只输出这四行，每行以固定词开头，不要任何其他文字、寒暄、解释或 Markdown。' +
+    '语速根据你的回答内容决定（兴奋/快=数字大，平静/慢=数字小），范围 0.5–1.5：\n' +
     '情绪描述：明るく弾んだ声で、早口に、話す。\n' +
     '台词：おかえりなさい、指揮官。\n' +
-    '翻译：欢迎回来，指挥官。',
+    '翻译：欢迎回来，指挥官。\n' +
+    '语速：1.2',
   zhOnly: true,
   autoPlay: true,
   playbackRate: 1,
@@ -124,9 +129,37 @@ function log(...args) {
 
 /* ---------------------------------------------------------------- settings */
 
+// 旧版三段式默认提示词（v3 及以前）。只在这些"原封不动的旧默认"上自动升级，
+// 用户自己改过的提示词绝不动。
+const OLD_HINT_TEXT =
+  '⟦VOICE⟧ 下面三行是格式示例，不是要你复述的内容。请按我的问题回答，' +
+  '只输出这三段，每个标签都必须闭合，标签之外不要任何文字、寒暄、解释或 Markdown：' +
+  '<caption_ja>明るく弾んだ声で、早口に、話す。</caption_ja>' +
+  '<text_ja>おかえりなさい、指揮官。</text_ja>' +
+  '<text_zh>欢迎回来，指挥官。</text_zh>';
+const OLD_HINT_DS =
+  '⟦VOICE⟧ 下面三行是格式示例，不是要你复述的内容。请按我的问题回答，' +
+  '只输出这三行，每行以固定词开头，不要任何其他文字、寒暄、解释或 Markdown：\n' +
+  '情绪描述：明るく弾んだ声で、早口に、話す。\n' +
+  '台词：おかえりなさい、指揮官。\n' +
+  '翻译：欢迎回来，指挥官。';
+
+function maybeUpgradeHints(settings) {
+  // 只有整段等于旧默认（或末尾只差标点空白）才升级；自定义提示词保持原样。
+  const norm = (s) => String(s || '').replace(/\s+/g, '').trim();
+  const patch = {};
+  if (settings.hintText && norm(settings.hintText) === norm(OLD_HINT_TEXT)) {
+    patch.hintText = DEFAULT_SETTINGS.hintText;
+  }
+  if (settings.hintTextDs && norm(settings.hintTextDs) === norm(OLD_HINT_DS)) {
+    patch.hintTextDs = DEFAULT_SETTINGS.hintTextDs;
+  }
+  return Object.keys(patch).length ? { ...settings, ...patch } : settings;
+}
+
 async function getSettings() {
   const stored = await chrome.storage.local.get(null);
-  return { ...DEFAULT_SETTINGS, ...stored };
+  return maybeUpgradeHints({ ...DEFAULT_SETTINGS, ...stored });
 }
 
 async function setSettings(patch) {
