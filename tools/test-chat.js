@@ -172,6 +172,17 @@ const chatApi = loadChat({
   ok('init 时强制复位到对话视图', /setView\('chat'\)/.test(ps2));
   ok('CSS 强制 [hidden] 生效', /\[hidden\] \{ display: none !important; \}/.test(pcss2));
 
+  // HTML 标签配对：防止未闭合/多余标签把 composer 吞进 #settings
+  const tags = ['div', 'section', 'label', 'details', 'footer', 'main', 'header', 'select', 'textarea', 'button'];
+  const tagBalanced = tags.every((t) =>
+    (ph.match(new RegExp('<' + t + '\\b', 'g')) || []).length ===
+    (ph.match(new RegExp('</' + t + '>', 'g')) || []).length
+  );
+  ok('sidepanel.html 所有标签配对', tagBalanced);
+  ok('composer 在 settings 之后、是 body 直接子元素',
+    ph.indexOf('id="composer"') > ph.indexOf('id="settings"') &&
+    /<\/div>\s*<footer id="composer"/.test(ph));
+
   if (fails) { console.error(`\n${fails} 项失败`); process.exit(1); }
   console.log('\n全部通过：Side Panel 直接对话链路已打通。');
 })();
