@@ -1,6 +1,8 @@
 /**
- * Side Panel 对话界面。
- * 全部请求走 background：LLM 对话 / TTS 合成 / 音色库 / 服务健康检查。
+ * Side Panel 对话界面（v2.1 重构）。
+ * - 对话页顶部快速切换条：LLM / 角色 / 声音 一键切换，即时生效
+ * - 设置页三栏目：LLM / 角色（含格式）/ 声音（含 TTS）
+ * 全部请求走 background：LLM 对话 / TTS 合成 / 音色目录 / 服务健康检查。
  */
 
 const $ = (id) => document.getElementById(id);
@@ -11,6 +13,7 @@ const send = (msg) => new Promise((resolve) => {
 
 let S = null;
 let busy = false;
+let catalog = { voices: [] }; // 音色目录（用于 moear 下拉与收藏）
 
 function setStatus(text, ok = false) {
   const el = $('status');
@@ -26,20 +29,51 @@ function esc(str) {
     .replace(/"/g, '&quot;');
 }
 
+function legacyVoices() {
+  return (globalThis.IrodoriChat && globalThis.IrodoriChat.LEGACY_VOICES) || [];
+}
 function charName() {
   const c = (S.characterCards || []).find((x) => x.id === S.activeCharacterId);
   return c ? c.name : '默认';
 }
+function chatVoice() {
+  const per = (S.siteVoices && S.siteVoices.chat) || {};
+  return {
+    voiceMode: per.voiceMode !== undefined ? per.voiceMode : (S.voiceMode || 'legacy'),
+    voice: per.voice !== undefined ? per.voice : (S.voice || 'albion'),
+    moearVoice: per.moearVoice !== undefined ? per.moearVoice : (S.moearVoice || ''),
+    moearName: per.moearName !== undefined ? per.moearName : (S.moearName || ''),
+    refWav: per.refWav !== undefined ? per.refWav : (S.refWav || ''),
+    refStart: per.refStart !== undefined ? per.refStart : S.refStart,
+    refEnd: per.refEnd !== undefined ? per.refEnd : S.refEnd
+  };
+}
+function voiceDisplayName() {
+  const v = chatVoice();
+  if (v.voiceMode === 'clone') return '克隆';
+  if (v.voiceMode === 'moear') return v.moearName || v.moearVoice || '音色库';
+  const f = legacyVoices().find((x) => x.id === v.voice);
+  return f ? f.name : v.voice;
+}
+
+/* 持久化 chat 站点音色（合并进 siteVoices，不动其它站点） */
+async function setChatVoice(patch) {
+  const next = { ...chatVoice(), ...patch };
+  const siteVoices = { ...(S.siteVoices || {}), chat: next };
+  const res = await send({ type: 'settings:set', patch: { siteVoices } });
+  if (res.ok) S = res.settings;
+  refreshQuickbar();
+  fillVoicePane();
+}
+
+/* --------------------------------------------------------------- 消息渲染 */
 
 function renderMessages() {
   const chat = $('chat');
   const list = Array.isArray(S.chatHistory) ? S.chatHistory : [];
   $('empty').hidden = list.length > 0;
-  // 清空除 empty 外的消息节点
   [...chat.querySelectorAll('.msg')].forEach((n) => n.remove());
-  for (const m of list) {
-    chat.appendChild(msgNode(m));
-  }
+  for (const m of list) chat.appendChild(msgNode(m));
   chat.scrollTop = chat.scrollHeight;
 }
 
@@ -83,7 +117,6 @@ async function doSend() {
   setStatus('正在生成…');
 
   const rid = 'r' + Date.now() + Math.random().toString(36).slice(2, 7);
-  // 流式增量显示：临时气泡
   const tmp = document.createElement('div');
   tmp.className = 'msg assistant';
   tmp.innerHTML = '<div class="bubble"><div class="zh">…</div></div>';
@@ -93,11 +126,8 @@ async function doSend() {
     tmp.querySelector('.zh').textContent = t;
     $('chat').scrollTop = $('chat').scrollHeight;
   };
-
   const onDelta = (m) => {
-    if (m.type === 'chat:delta' && m.requestId === rid && typeof m.text === 'string') {
-      setTmp(m.text);
-    }
+    if (m.type === 'chat:delta' && m.requestId === rid && typeof m.text === 'string') setTmp(m.text);
   };
   chrome.runtime.onMessage.addListener(onDelta);
 
@@ -107,7 +137,7 @@ async function doSend() {
     tmp.remove();
     if (!res.ok) {
       setStatus('出错：' + (res.error || '未知错误'));
-      $('input').value = text; // 发失败把输入还回去
+      $('input').value = text;
       return;
     }
     const fresh = await send({ type: 'settings:get' });
@@ -120,8 +150,28 @@ async function doSend() {
   }
 }
 
-/* --------------------------------------------------------------- 设置 UI */
+/* --------------------------------------------------------------- 视图 & 栏目 */
+let view = 'chat';
+let tab = 'llm';
+function setView(next) {
+  view = next;
+  const inSettings = next === 'settings';
+  $('settings').hidden = !inSettings;
+  $('chatView').hidden = inSettings;
+  $('btnSettings').textContent = inSettings ? '💬' : '⚙';
+  $('btnSettings').title = inSettings ? '返回对话' : '设置';
+}
+function setTab(next) {
+  tab = next;
+  $('paneLlm').hidden = next !== 'llm';
+  $('paneChar').hidden = next !== 'char';
+  $('paneVoice').hidden = next !== 'voice';
+  ['tabLlm', 'tabChar', 'tabVoice'].forEach((id) => {
+    $(id).classList.toggle('active', id === 'tab' + next.charAt(0).toUpperCase() + next.slice(1));
+  });
+}
 
+/* --------------------------------------------------------------- 快速切换条 */
 function llmProviderList() {
   return (globalThis.IrodoriChat && globalThis.IrodoriChat.LLM_PROVIDERS) || [];
 }
@@ -130,18 +180,61 @@ function currentProfile() {
   return profiles.find((p) => p.id === S.activeLlmId) || profiles[0] || S.llm || {};
 }
 
-function fillLLMUI() {
-  const providers = llmProviderList();
-  $('llmProvider').innerHTML = providers
-    .map((p) => '<option value="' + esc(p.id) + '">' + esc(p.name) + '</option>').join('');
+function quickVoiceOptions() {
+  // 经典 5 角色 + 收藏的 moear 音色
+  const out = legacyVoices().map((v) => ({ key: 'legacy:' + v.id, label: v.name }));
+  const favs = Array.isArray(S.favVoices) ? S.favVoices : [];
+  const voices = (catalog && catalog.voices) || [];
+  for (const id of favs) {
+    const v = voices.find((x) => x.id === id || x.id_ja === id);
+    if (v) out.push({ key: 'moear:' + id, label: v.name_zh || v.name || v.id });
+  }
+  const cur = chatVoice();
+  if (cur.voiceMode === 'moear' && cur.moearVoice && !out.some((o) => o.key === 'moear:' + cur.moearVoice)) {
+    out.push({ key: 'moear:' + cur.moearVoice, label: cur.moearName || cur.moearVoice });
+  }
+  if (cur.voiceMode === 'clone') out.push({ key: 'clone', label: '克隆' });
+  return out;
+}
 
+function quickVoiceKey() {
+  const v = chatVoice();
+  if (v.voiceMode === 'clone') return 'clone';
+  if (v.voiceMode === 'moear') return 'moear:' + v.moearVoice;
+  return 'legacy:' + v.voice;
+}
+
+function refreshQuickbar() {
+  const profiles = Array.isArray(S.llmProfiles) ? S.llmProfiles : [];
+  $('quickLlm').innerHTML = profiles.map((p) =>
+    '<option value="' + esc(p.id) + '">' + esc(p.name || p.model || 'LLM') + '</option>'
+  ).join('');
+  $('quickLlm').value = S.activeLlmId || (profiles[0] && profiles[0].id) || '';
+
+  const cards = Array.isArray(S.characterCards) ? S.characterCards : [];
+  $('quickChar').innerHTML = cards.map((c) =>
+    '<option value="' + esc(c.id) + '">' + esc(c.name) + '</option>'
+  ).join('');
+  $('quickChar').value = S.activeCharacterId || (cards[0] && cards[0].id) || '';
+
+  const vopts = quickVoiceOptions();
+  $('quickVoice').innerHTML = vopts.map((o) =>
+    '<option value="' + esc(o.key) + '">' + esc(o.label) + '</option>'
+  ).join('');
+  $('quickVoice').value = quickVoiceKey();
+
+  $('charBadge').textContent = charName();
+}
+
+/* --------------------------------------------------------------- LLM 栏目 */
+function fillLLMUI() {
+  $('llmProvider').innerHTML = llmProviderList()
+    .map((p) => '<option value="' + esc(p.id) + '">' + esc(p.name) + '</option>').join('');
   const profiles = Array.isArray(S.llmProfiles) ? S.llmProfiles : [];
   $('llmProfileSelect').innerHTML = profiles
     .map((p) => '<option value="' + esc(p.id) + '">' + esc(p.name) + '</option>').join('');
-  const active = currentProfile();
-  $('llmProfileSelect').value = active.id || '';
-
-  fillLLMForm(active);
+  $('llmProfileSelect').value = S.activeLlmId || (profiles[0] && profiles[0].id) || '';
+  fillLLMForm(currentProfile());
 }
 
 function fillLLMForm(p) {
@@ -154,24 +247,20 @@ function fillLLMForm(p) {
   updateModelList();
   updateKeyHint();
 }
-
 function matchProviderByUrl(url) {
   const u = String(url || '').toLowerCase();
   const p = llmProviderList().find((x) => x.baseUrl && u.includes(x.baseUrl.replace(/^https?:\/\//, '').split('/')[0]));
   return p ? p.id : 'custom';
 }
-
 function updateModelList() {
   const p = llmProviderList().find((x) => x.id === $('llmProvider').value);
   $('llmModelList').innerHTML = (p && p.models || [])
     .map((m) => '<option value="' + esc(m) + '"></option>').join('');
 }
-
 function updateKeyHint() {
   const p = llmProviderList().find((x) => x.id === $('llmProvider').value);
   $('llmKeyHint').textContent = p ? p.keyHint || '' : '';
 }
-
 function readLLMForm() {
   return {
     baseUrl: $('llmBase').value.trim().replace(/\/+$/, ''),
@@ -181,52 +270,89 @@ function readLLMForm() {
     stream: $('llmStream').checked
   };
 }
-
-function fillSettings() {
-  fillLLMUI();
-  $('chatAutoSpeak').checked = S.chatAutoSpeak !== false;
-  $('endpoint').value = S.endpoint || 'http://127.0.0.1:7860';
-  $('charBadge').textContent = charName();
-
-  const cards = Array.isArray(S.characterCards) ? S.characterCards : [];
-  $('charSelect').innerHTML = cards
-    .map((c) => '<option value="' + esc(c.id) + '">' + esc(c.name) + '</option>').join('');
-  $('charSelect').value = S.activeCharacterId || (cards[0] && cards[0].id) || '';
-  loadCharText();
-
-  const presets = Array.isArray(S.formatPresets) ? S.formatPresets : [];
-  $('fmtSelect').innerHTML = presets
-    .map((p) => '<option value="' + esc(p.id) + '">' + esc(p.name) + '</option>').join('');
-  $('fmtSelect').value = S.activeFormatId || (presets[0] && presets[0].id) || '';
-  loadFmtText();
-
-  checkSvc();
-}
-
-function loadCharText() {
-  const c = (S.characterCards || []).find((x) => x.id === $('charSelect').value);
-  $('charSystem').value = c ? c.system || '' : '';
-}
-
-function loadFmtText() {
-  const p = (S.formatPresets || []).find((x) => x.id === $('fmtSelect').value);
-  $('fmtExample').value = p ? p.example || '' : '';
-}
-
 async function saveCurrentProfile() {
   const form = readLLMForm();
   const profiles = [...(S.llmProfiles || [])];
   const idx = profiles.findIndex((p) => p.id === S.activeLlmId);
   if (idx >= 0) {
     profiles[idx] = { ...profiles[idx], ...form, provider: $('llmProvider').value };
-    const res = await send({
-      type: 'settings:set',
-      patch: { llmProfiles: profiles, llm: form }
-    });
+    const res = await send({ type: 'settings:set', patch: { llmProfiles: profiles, llm: form } });
     if (res.ok) S = res.settings;
+    refreshQuickbar();
   }
 }
+async function switchLlm(id) {
+  await saveCurrentProfile();
+  const res = await send({ type: 'settings:set', patch: { activeLlmId: id } });
+  if (res.ok) S = res.settings;
+  fillLLMForm(currentProfile());
+  $('llmProfileSelect').value = id;
+  $('llmTest').textContent = '';
+  refreshQuickbar();
+}
 
+/* --------------------------------------------------------------- 角色栏目 */
+function fillCharPane() {
+  const cards = Array.isArray(S.characterCards) ? S.characterCards : [];
+  $('charSelect').innerHTML = cards
+    .map((c) => '<option value="' + esc(c.id) + '">' + esc(c.name) + '</option>').join('');
+  $('charSelect').value = S.activeCharacterId || (cards[0] && cards[0].id) || '';
+  loadCharText();
+  const presets = Array.isArray(S.formatPresets) ? S.formatPresets : [];
+  $('fmtSelect').innerHTML = presets
+    .map((p) => '<option value="' + esc(p.id) + '">' + esc(p.name) + '</option>').join('');
+  $('fmtSelect').value = S.activeFormatId || (presets[0] && presets[0].id) || '';
+  loadFmtText();
+}
+function loadCharText() {
+  const c = (S.characterCards || []).find((x) => x.id === $('charSelect').value);
+  $('charSystem').value = c ? c.system || '' : '';
+}
+function loadFmtText() {
+  const p = (S.formatPresets || []).find((x) => x.id === $('fmtSelect').value);
+  $('fmtExample').value = p ? p.example || '' : '';
+}
+async function switchChar(id) {
+  const res = await send({ type: 'settings:set', patch: { activeCharacterId: id } });
+  if (res.ok) S = res.settings;
+  $('charSelect').value = id;
+  loadCharText();
+  refreshQuickbar();
+}
+
+/* --------------------------------------------------------------- 声音栏目 */
+async function loadCatalog() {
+  const res = await send({ type: 'catalog' });
+  if (res && res.ok && Array.isArray(res.voices)) catalog = res;
+  fillVoicePane();
+  refreshQuickbar();
+}
+function fillVoicePane() {
+  const v = chatVoice();
+  $('chatAutoSpeak').checked = S.chatAutoSpeak !== false;
+  $('endpoint').value = S.endpoint || 'http://127.0.0.1:7860';
+
+  document.querySelectorAll('#voiceModeGroup .seg-btn').forEach((b) => {
+    b.classList.toggle('active', b.dataset.mode === v.voiceMode);
+  });
+  $('legacyVoiceLabel').hidden = v.voiceMode !== 'legacy';
+  $('moearBox').hidden = v.voiceMode !== 'moear';
+  $('cloneBox').hidden = v.voiceMode !== 'clone';
+
+  $('legacyVoice').innerHTML = legacyVoices()
+    .map((x) => '<option value="' + esc(x.id) + '">' + esc(x.name) + '</option>').join('');
+  $('legacyVoice').value = v.voice;
+
+  const voices = (catalog && catalog.voices) || [];
+  $('moearVoice').innerHTML = voices.map((x) =>
+    '<option value="' + esc(x.id) + '">' + esc(x.name_zh || x.name || x.id) + '</option>'
+  ).join('');
+  if (v.moearVoice) $('moearVoice').value = v.moearVoice;
+
+  $('cloneInfo').textContent = v.refWav
+    ? '当前参考音频：' + v.refWav + '（在完整音色库里更换）'
+    : '尚未设置参考音频，请在完整音色库里上传。';
+}
 async function checkSvc() {
   const res = await send({ type: 'health', endpoint: $('endpoint').value.trim() });
   $('svcText').textContent = res.ok
@@ -234,24 +360,27 @@ async function checkSvc() {
     : '连接失败：' + (res.error || '未知错误');
 }
 
-// 单一视图状态：设置 ↔ 对话，三个区域一起切换，杜绝 hidden 不同步导致输入框消失
-let view = 'chat';
-function setView(next) {
-  view = next;
-  const inSettings = next === 'settings';
-  $('settings').hidden = !inSettings;
-  $('chat').hidden = inSettings;
-  $('composer').hidden = inSettings;
-  $('btnSettings').textContent = inSettings ? '💬' : '⚙';
-  $('btnSettings').title = inSettings ? '返回对话' : '设置';
+function fillSettings() {
+  fillLLMUI();
+  fillCharPane();
+  fillVoicePane();
+  refreshQuickbar();
+  checkSvc();
 }
 
+/* --------------------------------------------------------------- 事件绑定 */
 function bind() {
-  // ⚙ 变成真正的切换按钮：设置↔对话，配完点它就能回到输入框
+  // 视图切换
   $('btnSettings').addEventListener('click', () => setView(view === 'settings' ? 'chat' : 'settings'));
   $('emptySettings').addEventListener('click', () => setView('settings'));
   $('btnCloseSettings').addEventListener('click', () => setView('chat'));
 
+  // 栏目切换
+  document.querySelectorAll('.tabs .tab').forEach((b) =>
+    b.addEventListener('click', () => setTab(b.dataset.tab))
+  );
+
+  // 清空对话
   $('btnClear').addEventListener('click', async () => {
     if (!confirm('清空全部对话记录？')) return;
     const res = await send({ type: 'chat:clear' });
@@ -263,17 +392,31 @@ function bind() {
     }
   });
 
+  // 发送
   $('btnSend').addEventListener('click', doSend);
   $('input').addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); doSend(); }
   });
 
-  // LLM 设置：字段改动自动存到当前配置
-  ['llmBase', 'llmKey', 'llmModel', 'llmTemp', 'llmStream'].forEach((id) => {
-    $(id).addEventListener('change', saveCurrentProfile);
+  // ---- 快速切换条（即时生效）----
+  $('quickLlm').addEventListener('change', () => switchLlm($('quickLlm').value));
+  $('quickChar').addEventListener('change', () => switchChar($('quickChar').value));
+  $('quickVoice').addEventListener('change', () => {
+    const key = $('quickVoice').value;
+    if (key === 'clone') setChatVoice({ voiceMode: 'clone' });
+    else if (key.startsWith('moear:')) {
+      const id = key.slice(6);
+      const v = (catalog.voices || []).find((x) => x.id === id);
+      setChatVoice({ voiceMode: 'moear', moearVoice: id, moearName: v ? (v.name_zh || v.name || id) : '' });
+    } else if (key.startsWith('legacy:')) {
+      setChatVoice({ voiceMode: 'legacy', voice: key.slice(7) });
+    }
   });
 
-  // 供应商预设：一键预填 Base URL + 模型（API Key 不动，用户只需补填）
+  // ---- LLM 栏目 ----
+  ['llmBase', 'llmKey', 'llmModel', 'llmTemp', 'llmStream'].forEach((id) =>
+    $(id).addEventListener('change', saveCurrentProfile)
+  );
   $('llmProvider').addEventListener('change', () => {
     const p = llmProviderList().find((x) => x.id === $('llmProvider').value);
     if (p && p.baseUrl) $('llmBase').value = p.baseUrl;
@@ -282,17 +425,8 @@ function bind() {
     updateKeyHint();
     saveCurrentProfile();
   });
+  $('llmProfileSelect').addEventListener('change', () => switchLlm($('llmProfileSelect').value));
 
-  // 切换已保存配置
-  $('llmProfileSelect').addEventListener('change', async () => {
-    await saveCurrentProfile(); // 先存当前编辑
-    const res = await send({ type: 'settings:set', patch: { activeLlmId: $('llmProfileSelect').value } });
-    if (res.ok) S = res.settings;
-    fillLLMForm(currentProfile());
-    $('llmTest').textContent = '';
-  });
-
-  // 保存当前配置（改名字）
   $('btnProfileSave').addEventListener('click', async () => {
     await saveCurrentProfile();
     const active = currentProfile();
@@ -304,57 +438,39 @@ function bind() {
       profiles[idx].name = name.trim();
       const res = await send({ type: 'settings:set', patch: { llmProfiles: profiles } });
       if (res.ok) S = res.settings;
-      fillLLMUI();
+      fillLLMUI(); refreshQuickbar();
       $('llmTest').textContent = '已保存配置「' + name.trim() + '」';
     }
   });
-
-  // 另存为新配置
   $('btnProfileNew').addEventListener('click', async () => {
     const name = prompt('新配置名称：', '新 API 配置');
     if (!name) return;
     const form = readLLMForm();
-    const item = {
-      id: 'llm' + Date.now(), name: name.trim(),
-      provider: $('llmProvider').value, ...form
-    };
+    const item = { id: 'llm' + Date.now(), name: name.trim(), provider: $('llmProvider').value, ...form };
     const profiles = [...(S.llmProfiles || []), item];
     const res = await send({ type: 'settings:set', patch: { llmProfiles: profiles, activeLlmId: item.id, llm: form } });
     if (res.ok) S = res.settings;
-    fillLLMUI();
+    fillLLMUI(); refreshQuickbar();
     $('llmTest').textContent = '已新建并切换到「' + name.trim() + '」';
   });
-
-  // 删除当前配置
   $('btnProfileDelete').addEventListener('click', async () => {
     const profiles = (S.llmProfiles || []).filter((p) => p.id !== S.activeLlmId);
     if (!profiles.length) { alert('至少保留一套配置'); return; }
     const next = profiles[0];
-    const res = await send({
-      type: 'settings:set',
-      patch: { llmProfiles: profiles, activeLlmId: next.id, llm: next }
-    });
+    const res = await send({ type: 'settings:set', patch: { llmProfiles: profiles, activeLlmId: next.id, llm: next } });
     if (res.ok) S = res.settings;
-    fillLLMUI();
+    fillLLMUI(); refreshQuickbar();
     $('llmTest').textContent = '已删除';
   });
-
   $('btnTestLLM').addEventListener('click', async () => {
     await saveCurrentProfile();
     $('llmTest').textContent = '正在测试…';
     const res = await send({ type: 'chat:test' });
-    $('llmTest').textContent = res.ok
-      ? '连接成功：' + (res.text || '有响应')
-      : '连接失败：' + (res.error || '未知错误');
+    $('llmTest').textContent = res.ok ? '连接成功：' + (res.text || '有响应') : '连接失败：' + (res.error || '未知错误');
   });
 
-  // 角色卡
-  $('charSelect').addEventListener('change', async () => {
-    const res = await send({ type: 'settings:set', patch: { activeCharacterId: $('charSelect').value } });
-    if (res.ok) S = res.settings;
-    loadCharText();
-    $('charBadge').textContent = charName();
-  });
+  // ---- 角色栏目 ----
+  $('charSelect').addEventListener('change', () => switchChar($('charSelect').value));
   $('btnCharSave').addEventListener('click', async () => {
     const cards = [...(S.characterCards || [])];
     const id = $('charSelect').value;
@@ -365,7 +481,7 @@ function bind() {
     if (idx >= 0) cards[idx] = item; else cards.push(item);
     const res = await send({ type: 'settings:set', patch: { characterCards: cards, activeCharacterId: item.id } });
     if (res.ok) S = res.settings;
-    fillSettings();
+    fillCharPane(); refreshQuickbar();
   });
   $('btnCharAdd').addEventListener('click', async () => {
     const name = prompt('新角色名：', '新角色');
@@ -375,7 +491,7 @@ function bind() {
     cards.push(item);
     const res = await send({ type: 'settings:set', patch: { characterCards: cards, activeCharacterId: item.id } });
     if (res.ok) S = res.settings;
-    fillSettings();
+    fillCharPane(); refreshQuickbar();
     $('charSystem').focus();
   });
   $('btnCharDelete').addEventListener('click', async () => {
@@ -383,10 +499,8 @@ function bind() {
     if (!cards.length) { alert('至少保留一个角色卡'); return; }
     const res = await send({ type: 'settings:set', patch: { characterCards: cards, activeCharacterId: cards[0].id } });
     if (res.ok) S = res.settings;
-    fillSettings();
+    fillCharPane(); refreshQuickbar();
   });
-
-  // 格式预设
   $('fmtSelect').addEventListener('change', async () => {
     const res = await send({ type: 'settings:set', patch: { activeFormatId: $('fmtSelect').value } });
     if (res.ok) S = res.settings;
@@ -403,10 +517,19 @@ function bind() {
     }
   });
 
-  // 语音与 TTS
+  // ---- 声音栏目 ----
   $('chatAutoSpeak').addEventListener('change', async () => {
     const res = await send({ type: 'settings:set', patch: { chatAutoSpeak: $('chatAutoSpeak').checked } });
     if (res.ok) S = res.settings;
+  });
+  document.querySelectorAll('#voiceModeGroup .seg-btn').forEach((b) =>
+    b.addEventListener('click', () => setChatVoice({ voiceMode: b.dataset.mode }))
+  );
+  $('legacyVoice').addEventListener('change', () => setChatVoice({ voiceMode: 'legacy', voice: $('legacyVoice').value }));
+  $('moearVoice').addEventListener('change', () => {
+    const id = $('moearVoice').value;
+    const v = (catalog.voices || []).find((x) => x.id === id);
+    setChatVoice({ voiceMode: 'moear', moearVoice: id, moearName: v ? (v.name_zh || v.name || id) : '' });
   });
   $('btnSaveEndpoint').addEventListener('click', async () => {
     const endpoint = $('endpoint').value.trim().replace(/\/+$/, '');
@@ -416,18 +539,19 @@ function bind() {
     const res = await send({ type: 'settings:set', patch: { endpoint } });
     if (res.ok) S = res.settings;
     checkSvc();
+    loadCatalog();
   });
-  $('btnVoices').addEventListener('click', () => {
-    send({ type: 'open-voices', site: 'chat' });
-  });
+  $('btnVoices').addEventListener('click', () => send({ type: 'open-voices', site: 'chat' }));
   $('btnLegacy').addEventListener('click', () => send({ type: 'open-legacy-console' }));
 }
 
 (async function init() {
   bind();
   setView('chat');
+  setTab('llm');
   const res = await send({ type: 'settings:get' });
   if (res.ok) S = res.settings;
   fillSettings();
   renderMessages();
+  loadCatalog(); // 异步加载音色目录，回来后补齐 moear 与收藏音色
 })();

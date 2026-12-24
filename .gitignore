@@ -14,3 +14,4 @@ desktop.ini
 # 打包产物（发布时单独生成）
 *.zip
 .diag-sp*/
+.mobai-scratch/

@@ -164,10 +164,9 @@ const chatApi = loadChat({
   // 视图切换健壮性（防止输入框消失）
   const ps2 = fs.readFileSync(path.join(root, 'sidepanel.js'), 'utf8');
   const pcss2 = fs.readFileSync(path.join(root, 'sidepanel.css'), 'utf8');
-  ok('单一 setView 统一控制三个区域', /function setView\(next\)/.test(ps2) &&
+  ok('单一 setView 统一控制对话/设置视图', /function setView\(next\)/.test(ps2) &&
     /\$\('settings'\)\.hidden = !inSettings/.test(ps2) &&
-    /\$\('chat'\)\.hidden = inSettings/.test(ps2) &&
-    /\$\('composer'\)\.hidden = inSettings/.test(ps2));
+    /\$\('chatView'\)\.hidden = inSettings/.test(ps2));
   ok('⚙ 按钮切换设置↔对话', /setView\(view === 'settings' \? 'chat' : 'settings'\)/.test(ps2));
   ok('init 时强制复位到对话视图', /setView\('chat'\)/.test(ps2));
   ok('CSS 强制 [hidden] 生效', /\[hidden\] \{ display: none !important; \}/.test(pcss2));
@@ -179,9 +178,23 @@ const chatApi = loadChat({
     (ph.match(new RegExp('</' + t + '>', 'g')) || []).length
   );
   ok('sidepanel.html 所有标签配对', tagBalanced);
-  ok('composer 在 settings 之后、是 body 直接子元素',
-    ph.indexOf('id="composer"') > ph.indexOf('id="settings"') &&
-    /<\/div>\s*<footer id="composer"/.test(ph));
+  ok('composer 在 chatView 区块内、chatView 在 settings 之前',
+    ph.indexOf('id="chatView"') < ph.indexOf('id="composer"') &&
+    ph.indexOf('id="composer"') < ph.indexOf('id="settings"') &&
+    ph.indexOf('id="quickbar"') < ph.indexOf('id="chat"'));
+
+  // v2.1 三栏目 + 快速切换条
+  ok('设置页有 LLM / 角色 / 声音 三个栏目 Tab',
+    ['tabLlm', 'tabChar', 'tabVoice'].every((id) => ph.includes('id="' + id + '"')) &&
+    ['paneLlm', 'paneChar', 'paneVoice'].every((id) => ph.includes('id="' + id + '"')));
+  ok('对话页有快速切换条（LLM/角色/声音）',
+    ['quickbar', 'quickLlm', 'quickChar', 'quickVoice'].every((id) => ph.includes('id="' + id + '"')));
+  ok('setTab 控制三栏目互斥', /function setTab\(next\)/.test(ps2) && /\$\('paneLlm'\)\.hidden = next !== 'llm'/.test(ps2));
+  ok('快速切换条 change 即时生效', /quickLlm'\)\.addEventListener\('change'/.test(ps2) &&
+    /quickChar'\)\.addEventListener\('change'/.test(ps2) &&
+    /quickVoice'\)\.addEventListener\('change'/.test(ps2));
+  ok('chat.js 暴露经典音色表', /LEGACY_VOICES/.test(chat));
+  ok('声音栏目有音色模式切换与收藏音色', /setChatVoice\(\{ voiceMode/.test(ps2) && /favVoices/.test(ps2));
 
   if (fails) { console.error(`\n${fails} 项失败`); process.exit(1); }
   console.log('\n全部通过：Side Panel 直接对话链路已打通。');

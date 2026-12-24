@@ -21,36 +21,71 @@
 
     <div id="status" class="status" hidden></div>
 
-    <main id="chat" class="chat">
-      <div id="empty" class="empty">
-        <img src="icons/icon128.png" alt="" />
-        <h2>和角色说话吧</h2>
-        <p>每条回复会按「情绪 / 台词 / 翻译 / 语速」输出，<br />日语台词自动送到 Irodori-TTS 合成语音。</p>
-        <button id="emptySettings" class="btn ghost">先配置 LLM 与角色</button>
+    <!-- 对话视图：顶部快速切换条 + 消息 + 输入 -->
+    <div id="chatView" class="chat-view">
+      <div id="quickbar" class="quickbar">
+        <label class="chip" title="切换大语言模型">
+          <span class="chip-ico">🤖</span>
+          <select id="quickLlm" aria-label="切换 LLM"></select>
+        </label>
+        <label class="chip" title="切换角色卡">
+          <span class="chip-ico">🎭</span>
+          <select id="quickChar" aria-label="切换角色"></select>
+        </label>
+        <label class="chip" title="切换音色">
+          <span class="chip-ico">🔊</span>
+          <select id="quickVoice" aria-label="切换音色"></select>
+        </label>
       </div>
-    </main>
 
+      <main id="chat" class="chat">
+        <div id="empty" class="empty">
+          <img src="icons/icon128.png" alt="" />
+          <h2>和角色说话吧</h2>
+          <p>回复按「情绪 / 台词 / 翻译 / 语速」输出，<br />日语台词自动送到 Irodori-TTS 合成语音。</p>
+          <button id="emptySettings" class="btn ghost">配置 LLM、角色与声音</button>
+        </div>
+      </main>
+
+      <footer id="composer" class="composer">
+        <textarea id="input" rows="2" placeholder="输入消息，Enter 发送，Shift+Enter 换行…"></textarea>
+        <div class="composer-foot">
+          <span id="hintLine" class="tip"></span>
+          <button id="btnSend" class="btn primary">发送</button>
+        </div>
+      </footer>
+    </div>
+
+    <!-- 设置视图：LLM / 角色 / 声音 三栏目 -->
     <div id="settings" class="settings" hidden>
       <div class="set-head">
         <h2>设置</h2>
-        <button id="btnCloseSettings" class="icon-btn" title="关闭">✕</button>
+        <button id="btnCloseSettings" class="icon-btn" title="返回对话">✕</button>
       </div>
 
-      <section class="set-sec">
-        <h3>大语言 API（OpenAI 兼容）</h3>
+      <nav id="tabs" class="tabs" role="tablist">
+        <button id="tabLlm" class="tab active" role="tab" data-tab="llm">🤖 LLM</button>
+        <button id="tabChar" class="tab" role="tab" data-tab="char">🎭 角色</button>
+        <button id="tabVoice" class="tab" role="tab" data-tab="voice">🔊 声音</button>
+      </nav>
+
+      <!-- 栏目一：LLM -->
+      <section id="paneLlm" class="pane">
         <label>已保存配置<div class="row-between" style="margin:4px 0 0">
           <select id="llmProfileSelect"></select>
           <button id="btnProfileDelete" class="mini" title="删除当前配置">删</button>
         </div></label>
-        <label>供应商预设（选后自动填地址与模型，只需填 Key）<select id="llmProvider"></select></label>
+        <label>供应商预设（自动填地址与模型，只需填 Key）<select id="llmProvider"></select></label>
         <label>Base URL<input id="llmBase" type="text" spellcheck="false" placeholder="http://127.0.0.1:8085/v1" /></label>
         <label>API Key<input id="llmKey" type="password" spellcheck="false" placeholder="本地服务可留空" /></label>
         <label>模型名<input id="llmModel" type="text" spellcheck="false" placeholder="local-model" list="llmModelList" />
           <datalist id="llmModelList"></datalist>
         </label>
-        <label class="inline">温度 <input id="llmTemp" type="number" min="0" max="2" step="0.1" /></label>
-        <label class="inline"><input id="llmStream" type="checkbox" /> 流式输出</label>
         <div class="row-between">
+          <label class="inline" style="margin:0">温度 <input id="llmTemp" type="number" min="0" max="2" step="0.1" /></label>
+          <label class="inline" style="margin:0"><input id="llmStream" type="checkbox" /> 流式</label>
+        </div>
+        <div class="row-between" style="margin-top:10px">
           <button id="btnTestLLM" class="btn small">测试连接</button>
           <button id="btnProfileSave" class="btn small primary">保存配置</button>
           <button id="btnProfileNew" class="btn small">另存为…</button>
@@ -59,52 +94,63 @@
         <div id="llmKeyHint" class="tip"></div>
       </section>
 
-      <section class="set-sec">
-        <h3>角色卡</h3>
-        <div class="row-between">
+      <!-- 栏目二：角色（含输出格式） -->
+      <section id="paneChar" class="pane" hidden>
+        <label>角色卡<div class="row-between" style="margin:4px 0 0">
           <select id="charSelect"></select>
           <button id="btnCharAdd" class="mini">+ 新建</button>
-        </div>
+        </div></label>
         <label>人设 / 说话风格<textarea id="charSystem" rows="4" spellcheck="false"></textarea></label>
         <div class="row-between">
-          <button id="btnCharSave" class="btn small">保存角色</button>
+          <button id="btnCharSave" class="btn small primary">保存角色</button>
           <button id="btnCharDelete" class="btn small danger">删除</button>
         </div>
-      </section>
 
-      <section class="set-sec">
-        <h3>输出格式预设</h3>
+        <div class="sub-sep"></div>
+        <h3 class="sub-title">输出格式预设</h3>
         <select id="fmtSelect"></select>
-        <label>格式模板（发给 LLM 的约束）<textarea id="fmtExample" rows="6" spellcheck="false"></textarea></label>
-        <div class="tip">改完点「保存格式」。开头要带 ⟦VOICE⟧ 标记。</div>
+        <label style="margin-top:8px">格式模板<textarea id="fmtExample" rows="6" spellcheck="false"></textarea></label>
+        <div class="tip">改完点「保存格式」，开头要带 ⟦VOICE⟧ 标记。</div>
         <button id="btnFmtSave" class="btn small">保存格式</button>
       </section>
 
-      <section class="set-sec">
-        <h3>语音与 TTS</h3>
+      <!-- 栏目三：声音 -->
+      <section id="paneVoice" class="pane" hidden>
         <label class="inline"><input id="chatAutoSpeak" type="checkbox" /> 收到回复自动朗读</label>
-        <label>TTS 服务地址<input id="endpoint" type="text" spellcheck="false" placeholder="http://127.0.0.1:7860" /></label>
+        <div class="sub-sep"></div>
+        <h3 class="sub-title">音色模式</h3>
+        <div class="seg-mode" id="voiceModeGroup">
+          <button class="seg-btn" data-mode="legacy">经典角色</button>
+          <button class="seg-btn" data-mode="moear">音色库</button>
+          <button class="seg-btn" data-mode="clone">克隆</button>
+        </div>
+        <label id="legacyVoiceLabel">经典音色<select id="legacyVoice"></select></label>
+        <div id="moearBox" hidden>
+          <label>当前音色<select id="moearVoice"></select></label>
+          <div class="tip">音色库有 900+ 个，可在完整音色库里按阵营/舰种筛选与收藏。</div>
+        </div>
+        <div id="cloneBox" hidden>
+          <div class="tip" id="cloneInfo"></div>
+        </div>
+        <div class="row-between" style="margin-top:10px">
+          <button id="btnVoices" class="btn small primary">完整音色库 / 收藏</button>
+        </div>
+
+        <div class="sub-sep"></div>
+        <h3 class="sub-title">TTS 服务</h3>
+        <label>服务地址<input id="endpoint" type="text" spellcheck="false" placeholder="http://127.0.0.1:7860" /></label>
         <div class="row-between">
           <button id="btnSaveEndpoint" class="btn small">保存并连接</button>
-          <button id="btnVoices" class="btn small">音色库 / 收藏</button>
         </div>
         <div id="svcText" class="tip">正在检查 TTS 服务…</div>
-      </section>
 
-      <section class="set-sec">
-        <h3>网页自动朗读（旧模式）</h3>
-        <div class="tip">Gemini / DeepSeek / Google AI 网页里的自动朗读设置，在独立控制台里：</div>
-        <button id="btnLegacy" class="btn small">打开网页模式控制台</button>
+        <div class="sub-sep"></div>
+        <div class="legacy-entry">
+          <div class="tip">在 Gemini / DeepSeek / Google AI 网页里的自动朗读设置：</div>
+          <button id="btnLegacy" class="btn small ghost">打开网页模式控制台</button>
+        </div>
       </section>
     </div>
-
-    <footer id="composer" class="composer">
-      <textarea id="input" rows="2" placeholder="输入消息，Enter 发送，Shift+Enter 换行…"></textarea>
-      <div class="composer-foot">
-        <span id="hintLine" class="tip"></span>
-        <button id="btnSend" class="btn primary">发送</button>
-      </div>
-    </footer>
 
     <script src="protocol.js"></script>
     <script src="chat.js"></script>

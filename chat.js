@@ -258,4 +258,13 @@ async function chatSend({ text, settings, onDelta }) {
   };
 }
 
-globalThis.IrodoriChat = { LLM_PROVIDERS, resolveLlm, explainHttpError, buildChatSystem, callLLM, chatSend };
+/* 经典五角色音色（与 background.js 的 LEGACY_NAMES 保持一致） */
+const LEGACY_VOICES = [
+  { id: 'albion', name: '阿尔比恩' },
+  { id: 'taihou', name: '大凤' },
+  { id: 'shinano', name: '信浓' },
+  { id: 'brest', name: '布雷斯特' },
+  { id: 'jinshi', name: '金狮' }
+];
+
+globalThis.IrodoriChat = { LLM_PROVIDERS, LEGACY_VOICES, resolveLlm, explainHttpError, buildChatSystem, callLLM, chatSend };
