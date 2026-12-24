@@ -6,6 +6,30 @@
  * 扩展的 service worker 带 host_permissions，不受同源策略限制。
  */
 
+importScripts('protocol.js', 'chat.js');
+
+// 四段式输出格式示例（标签版 / 行标版），提示词、格式预设、角色卡共用
+const HINT_TAG_BODY =
+  '⟦VOICE⟧ 下面四行是格式示例，不是要你复述的内容。请按我的问题回答，' +
+  '只输出这四段，每个标签都必须闭合，标签之外不要任何文字、寒暄、解释或 Markdown。' +
+  '语速按用户的话选：没提速度=1.0；“慢一点/轻声/疲惫/难过”=0.7；“稍快/兴奋”=1.2；' +
+  '“快点/再快”=1.4；“最快/超速”=1.5；“太快了/慢些”=0.8。' +
+  '用户说“太快了”就一定要降到 1.0 以下，不要只降到 0.9；不要凭情绪自己加减。' +
+  '<caption_ja>明るく弾んだ声で、早口に、話す。</caption_ja>' +
+  '<text_ja>おかえりなさい、指揮官。</text_ja>' +
+  '<text_zh>欢迎回来，指挥官。</text_zh>' +
+  '<speed>1.0</speed>';
+const HINT_DS_BODY =
+  '⟦VOICE⟧ 下面四行是格式示例，不是要你复述的内容。请按我的问题回答，' +
+  '只输出这四行，每行以固定词开头，不要任何其他文字、寒暄、解释或 Markdown。' +
+  '语速按用户的话选：没提速度=1.0；“慢一点/轻声/疲惫/难过”=0.7；“稍快/兴奋”=1.2；' +
+  '“快点/再快”=1.4；“最快/超速”=1.5；“太快了/慢些”=0.8。' +
+  '用户说“太快了”就一定要降到 1.0 以下，不要只降到 0.9；不要凭情绪自己加减。\n' +
+  '情绪描述：明るく弾んだ声で、早口に、話す。\n' +
+  '台词：おかえりなさい、指揮官。\n' +
+  '翻译：欢迎回来，指挥官。\n' +
+  '语速：1.0';
+
 const DEFAULT_SETTINGS = {
   enabled: true,
   endpoint: 'http://127.0.0.1:7860',
@@ -29,34 +53,56 @@ const DEFAULT_SETTINGS = {
 
   version: 5, // 提示词协议版本：5=带数值锚点的语速（比 v4 的模糊描述准确）。
   formatEnabled: true,
-  hintText:
-    '⟦VOICE⟧ 下面四行是格式示例，不是要你复述的内容。请按我的问题回答，' +
-    '只输出这四段，每个标签都必须闭合，标签之外不要任何文字、寒暄、解释或 Markdown。' +
-    '语速按用户的话选：没提速度=1.0；“慢一点/轻声/疲惫/难过”=0.7；“稍快/兴奋”=1.2；' +
-    '“快点/再快”=1.4；“最快/超速”=1.5；“太快了/慢些”=0.8。' +
-    '用户说“太快了”就一定要降到 1.0 以下，不要只降到 0.9；不要凭情绪自己加减。' +
-    '<caption_ja>明るく弾んだ声で、早口に、話す。</caption_ja>' +
-    '<text_ja>おかえりなさい、指揮官。</text_ja>' +
-    '<text_zh>欢迎回来，指挥官。</text_zh>' +
-    '<speed>1.0</speed>',
-
+  hintText: HINT_TAG_BODY,
   // DeepSeek 用行标版：它的 markdown 渲染器可能把 <caption_ja> 这种未知标签吃掉
-  hintTextDs:
-    '⟦VOICE⟧ 下面四行是格式示例，不是要你复述的内容。请按我的问题回答，' +
-    '只输出这四行，每行以固定词开头，不要任何其他文字、寒暄、解释或 Markdown。' +
-    '语速按用户的话选：没提速度=1.0；“慢一点/轻声/疲惫/难过”=0.7；“稍快/兴奋”=1.2；' +
-    '“快点/再快”=1.4；“最快/超速”=1.5；“太快了/慢些”=0.8。' +
-    '用户说“太快了”就一定要降到 1.0 以下，不要只降到 0.9；不要凭情绪自己加减。\n' +
-    '情绪描述：明るく弾んだ声で、早口に、話す。\n' +
-    '台词：おかえりなさい、指揮官。\n' +
-    '翻译：欢迎回来，指挥官。\n' +
-    '语速：1.0',
+  hintTextDs: HINT_DS_BODY,
   zhOnly: true,
   autoPlay: true,
   playbackRate: 1,
   // 合成语速：0.5–1.5 倍，传给后端 /tts/reply 的 speed 参数（1.0 原速）
   synthSpeed: 1,
-  volume: 1
+  volume: 1,
+
+  // ---- 直接对话模式（Side Panel）----
+  llm: {
+    baseUrl: 'http://127.0.0.1:8085/v1', // OpenAI 兼容端点，如本地 llama.cpp / DeepSeek / OpenAI
+    apiKey: '',
+    model: 'local-model',
+    temperature: 0.8,
+    stream: true
+  },
+  // 角色卡：system 提示词定义人设与说话风格；可编辑/新增/删除
+  characterCards: [
+    {
+      id: 'energetic',
+      name: '元气少女',
+      system: '你是活泼开朗、元气满满的少女，说话明快、带点俏皮和感叹，语气亲昵地称呼对方「指挥官」。'
+    },
+    {
+      id: 'elegant',
+      name: '知性姐姐',
+      system: '你是温柔知性、从容优雅的大姐姐，语调舒缓、用词文雅，偶尔带一点意味深长的调侃，称呼对方「指挥官」。'
+    },
+    {
+      id: 'cool',
+      name: '冷艳舰长',
+      system: '你是冷静凛然、气场强大的舰长，话不多但字字有分量，语气淡定中透着一丝慵懒的威严，称呼对方「指挥官」。'
+    },
+    {
+      id: 'shy',
+      name: '害羞小恶魔',
+      system: '你是容易害羞却爱故作镇定的小恶魔，说话时断面红心跳、时又故作大胆地逗弄对方，语气忽紧忽慢，称呼对方「指挥官」。'
+    }
+  ],
+  activeCharacterId: 'energetic',
+  // 输出格式预设：决定发给 LLM 的格式约束与解析方式
+  formatPresets: [
+    { id: 'four-tag', name: '四段·标签版', example: HINT_TAG_BODY },
+    { id: 'four-line', name: '四段·行标版', example: HINT_DS_BODY }
+  ],
+  activeFormatId: 'four-line',
+  chatHistory: [], // [{ role:'user'|'assistant', text, ts, parsed?, audio?, speed? }]
+  chatAutoSpeak: true // 直接对话里收到回复是否自动朗读
 };
 
 const LEGACY_NAMES = {
@@ -188,12 +234,23 @@ async function setSettings(patch) {
   return getSettings();
 }
 
+async function setupSidePanel() {
+  try {
+    await chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
+  } catch (err) {
+    log('sidePanel behavior failed', String(err && err.message ? err.message : err));
+  }
+}
+
 chrome.runtime.onInstalled.addListener(async () => {
   const stored = await chrome.storage.local.get(null);
   if (!Object.keys(stored).length) {
     await chrome.storage.local.set(DEFAULT_SETTINGS);
   }
+  await setupSidePanel();
 });
+chrome.runtime.onStartup.addListener(setupSidePanel);
+setupSidePanel();
 
 /* ------------------------------------------------------------------ helpers */
 
@@ -633,6 +690,63 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         sendResponse({ ok: true, settings: await getSettings() });
         return;
       }
+      if (msg.type === 'chat:send') {
+        const settings = await getSettings();
+        const rid = msg.requestId || String(Date.now());
+        const onDelta = (full) => {
+          try {
+            chrome.runtime.sendMessage({ type: 'chat:delta', requestId: rid, text: full });
+          } catch {}
+        };
+        const result = await chatSend({ text: msg.text, settings, onDelta });
+        sendResponse({ ...result, requestId: rid });
+        return;
+      }
+      if (msg.type === 'chat:test') {
+        const settings = await getSettings();
+        const system = IrodoriChat.buildChatSystem(settings);
+        const res = await IrodoriChat.callLLM({
+          llm: settings.llm || {},
+          messages: [{ role: 'system', content: system }, { role: 'user', content: '请只回复：测试通过' }]
+        }).then(
+          (text) => ({ ok: true, text: String(text || '').slice(0, 120) }),
+          (err) => ({ ok: false, error: String(err && err.message ? err.message : err) })
+        );
+        sendResponse(res);
+        return;
+      }
+      if (msg.type === 'chat:clear') {
+        await setSettings({ chatHistory: [] });
+        sendResponse({ ok: true });
+        return;
+      }
+      if (msg.type === 'chat:replay') {
+        // 重播某条历史 assistant 语音：按它存的台词/语速重新合成并打断播放
+        const settings = await getSettings();
+        const parsed = msg.parsed || {};
+        if (!parsed.ja) { sendResponse({ ok: false, error: '这条没有日语台词' }); return; }
+        const cfg = resolveVoiceConfig(settings, 'chat');
+        const useCfg = { ...cfg, speed: parsed.speed || settings.synthSpeed };
+        const key = clipKey('chat', useCfg, msg.text || '');
+        let cached = await cacheGet(key);
+        if (!cached) {
+          const res = await synthesize({
+            reply: IrodoriProtocol.buildReply(parsed),
+            voice: useCfg.voice, backend: useCfg.backend,
+            refWav: useCfg.refWav, refStart: useCfg.refStart, refEnd: useCfg.refEnd,
+            speed: useCfg.speed, endpoint: settings.endpoint
+          });
+          if (res && res.ok) { await cachePut(key, res); cached = res; }
+          else { sendResponse({ ok: false, error: res?.error || '合成失败' }); return; }
+        }
+        await ensureOffscreen();
+        const p = await chrome.runtime.sendMessage({
+          type: 'offscreen-play', audio: cached.audio, mime: cached.mime || 'audio/wav',
+          rate: 1, volume: typeof settings.volume === 'number' ? settings.volume : 1, interrupt: true
+        });
+        sendResponse({ ok: true, play: p });
+        return;
+      }
       if (msg.type === 'settings:set') {
         sendResponse({ ok: true, settings: await setSettings(msg.patch || {}) });
         return;
@@ -828,7 +942,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           if (found) {
             // 复用旧窗口时也要把站点刷新成当前请求的值，否则在 A 站点打开、
             // 到 B 站点再打开会沿用 A 的站点，音色又存错槽位。
-            const reusedSite = ['gemini', 'deepseek', 'google'].includes(msg.site) ? msg.site : 'gemini';
+            const reusedSite = ['gemini', 'deepseek', 'google', 'chat'].includes(msg.site) ? msg.site : 'gemini';
             const voicesTab = found.tabs.find((t) => (t.url || '').includes('voices.html'));
             if (voicesTab && voicesTab.id != null) {
               const sep = (voicesTab.url || '').includes('?') ? '&' : '?';
@@ -843,12 +957,36 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           }
           // 悬浮窗是独立 window，自己查 active tab 只会拿到 voices.html，
           // 识别不出站点。把 popup 传来的站点写进 URL，voices.js 优先读它。
-          const site = ['gemini', 'deepseek', 'google'].includes(msg.site) ? msg.site : 'gemini';
+          const site = ['gemini', 'deepseek', 'google', 'chat'].includes(msg.site) ? msg.site : 'gemini';
           const created = await chrome.windows.create({
             url: chrome.runtime.getURL('voices.html') + '?site=' + encodeURIComponent(site),
             type: 'popup',
             width: 980,
             height: 760,
+            focused: true
+          });
+          sendResponse({ ok: true, windowId: created.id });
+        } catch (err) {
+          sendResponse({ ok: false, error: String(err && err.message ? err.message : err) });
+        }
+        return;
+      }
+      if (msg.type === 'open-legacy-console') {
+        try {
+          const existing = await chrome.windows.getAll({ populate: true });
+          const found = existing.find(
+            (w) => w.tabs && w.tabs.some((t) => (t.url || '').includes('popup.html'))
+          );
+          if (found) {
+            await chrome.windows.update(found.id, { focused: true });
+            sendResponse({ ok: true, reused: true });
+            return;
+          }
+          const created = await chrome.windows.create({
+            url: chrome.runtime.getURL('popup.html'),
+            type: 'popup',
+            width: 380,
+            height: 680,
             focused: true
           });
           sendResponse({ ok: true, windowId: created.id });

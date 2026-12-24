@@ -45,7 +45,7 @@
     // voices.html 自己，识别不出真正站点——所以 background 打开时把站点写进
     // URL(?site=)，这里优先读它。下面的 tab 探测只作兜底（例如直接打开本页）。
     const fromUrl = new URLSearchParams(location.search).get('site');
-    if (['gemini', 'deepseek', 'google'].includes(fromUrl)) return fromUrl;
+    if (['gemini', 'deepseek', 'google', 'chat'].includes(fromUrl)) return fromUrl;
     try {
       const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
       const url = (tabs && tabs[0] && tabs[0].url) || '';
@@ -163,7 +163,7 @@
     $('empty').hidden = list.length > 0;
 
     // 已选提示
-    const siteLabel = activeSite === 'deepseek' ? 'DeepSeek' : activeSite === 'google' ? 'Google AI' : 'Gemini';
+    const siteLabel = activeSite === 'chat' ? '直接对话' : activeSite === 'deepseek' ? 'DeepSeek' : activeSite === 'google' ? 'Google AI' : 'Gemini';
     const picked = catalog.find((v) => v.id === V.moearVoice);
     $('pickedBar').innerHTML = picked
       ? `当前站点（<b>${siteLabel}</b>）已选：<b>${esc(picked.name_zh || picked.id)}</b> · ${esc(picked.id)}`

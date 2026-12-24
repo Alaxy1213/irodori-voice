@@ -1,10 +1,10 @@
 {
   "manifest_version": 3,
   "name": "Irodori Voice",
-  "version": "1.2.3",
-  "description": "让 Gemini / DeepSeek / Google AI 用本地 Irodori-TTS 朗读回复：自动约束三段式格式、只显示中文、合成后排队播放。",
+  "version": "2.0.0",
+  "description": "自带侧边栏对话（可配 OpenAI 兼容 LLM、角色卡、输出格式）并接入 Irodori-TTS 输出日语语音 + 中文文本；同时保留 Gemini / DeepSeek / Google AI 网页自动朗读。",
   "minimum_chrome_version": "116",
-  "permissions": ["storage", "offscreen"],
+  "permissions": ["storage", "offscreen", "sidePanel"],
   "host_permissions": [
     "https://gemini.google.com/*",
     "https://chat.deepseek.com/*",
@@ -12,10 +12,14 @@
     "http://127.0.0.1:7860/*",
     "http://localhost:7860/*",
     "http://*/*",
+    "https://*/*",
     "https://patchwiki.biligame.com/*"
   ],
   "background": {
     "service_worker": "background.js"
+  },
+  "side_panel": {
+    "default_path": "sidepanel.html"
   },
   "content_scripts": [
     {

@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Irodori Voice · 对话</title>
+    <link rel="stylesheet" href="sidepanel.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <img class="logo" src="icons/icon48.png" alt="" />
+      <div class="brand">
+        <h1>Irodori Voice</h1>
+        <span id="charBadge" class="badge">元气少女</span>
+      </div>
+      <div class="top-actions">
+        <button id="btnSettings" class="icon-btn" title="设置">⚙</button>
+        <button id="btnClear" class="icon-btn" title="清空对话">🗑</button>
+      </div>
+    </header>
+
+    <div id="status" class="status" hidden></div>
+
+    <main id="chat" class="chat">
+      <div id="empty" class="empty">
+        <img src="icons/icon128.png" alt="" />
+        <h2>和角色说话吧</h2>
+        <p>每条回复会按「情绪 / 台词 / 翻译 / 语速」输出，<br />日语台词自动送到 Irodori-TTS 合成语音。</p>
+        <button id="emptySettings" class="btn ghost">先配置 LLM 与角色</button>
+      </div>
+    </main>
+
+    <div id="settings" class="settings" hidden>
+      <div class="set-head">
+        <h2>设置</h2>
+        <button id="btnCloseSettings" class="icon-btn" title="关闭">✕</button>
+      </div>
+
+      <section class="set-sec">
+        <h3>大语言 API（OpenAI 兼容）</h3>
+        <label>Base URL<input id="llmBase" type="text" spellcheck="false" placeholder="http://127.0.0.1:8085/v1" /></label>
+        <label>API Key<input id="llmKey" type="password" spellcheck="false" placeholder="本地服务可留空" /></label>
+        <label>模型名<input id="llmModel" type="text" spellcheck="false" placeholder="local-model" /></label>
+        <label class="inline">温度 <input id="llmTemp" type="number" min="0" max="2" step="0.1" /></label>
+        <label class="inline"><input id="llmStream" type="checkbox" /> 流式输出</label>
+        <button id="btnTestLLM" class="btn small">测试连接</button>
+        <div id="llmTest" class="tip"></div>
+      </section>
+
+      <section class="set-sec">
+        <h3>角色卡</h3>
+        <div class="row-between">
+          <select id="charSelect"></select>
+          <button id="btnCharAdd" class="mini">+ 新建</button>
+        </div>
+        <label>人设 / 说话风格<textarea id="charSystem" rows="4" spellcheck="false"></textarea></label>
+        <div class="row-between">
+          <button id="btnCharSave" class="btn small">保存角色</button>
+          <button id="btnCharDelete" class="btn small danger">删除</button>
+        </div>
+      </section>
+
+      <section class="set-sec">
+        <h3>输出格式预设</h3>
+        <select id="fmtSelect"></select>
+        <label>格式模板（发给 LLM 的约束）<textarea id="fmtExample" rows="6" spellcheck="false"></textarea></label>
+        <div class="tip">改完点「保存格式」。开头要带 ⟦VOICE⟧ 标记。</div>
+        <button id="btnFmtSave" class="btn small">保存格式</button>
+      </section>
+
+      <section class="set-sec">
+        <h3>语音与 TTS</h3>
+        <label class="inline"><input id="chatAutoSpeak" type="checkbox" /> 收到回复自动朗读</label>
+        <label>TTS 服务地址<input id="endpoint" type="text" spellcheck="false" placeholder="http://127.0.0.1:7860" /></label>
+        <div class="row-between">
+          <button id="btnSaveEndpoint" class="btn small">保存并连接</button>
+          <button id="btnVoices" class="btn small">音色库 / 收藏</button>
+        </div>
+        <div id="svcText" class="tip">正在检查 TTS 服务…</div>
+      </section>
+
+      <section class="set-sec">
+        <h3>网页自动朗读（旧模式）</h3>
+        <div class="tip">Gemini / DeepSeek / Google AI 网页里的自动朗读设置，在独立控制台里：</div>
+        <button id="btnLegacy" class="btn small">打开网页模式控制台</button>
+      </section>
+    </main>
+
+    <footer id="composer" class="composer">
+      <textarea id="input" rows="2" placeholder="输入消息，Enter 发送，Shift+Enter 换行…"></textarea>
+      <div class="composer-foot">
+        <span id="hintLine" class="tip"></span>
+        <button id="btnSend" class="btn primary">发送</button>
+      </div>
+    </footer>
+
+    <script src="protocol.js"></script>
+    <script src="sidepanel.js"></script>
+  </body>
+</html>
