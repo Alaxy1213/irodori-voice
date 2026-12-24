@@ -4,6 +4,60 @@
  * setSettings / synthesize / cacheGet / cachePut / clipKey / resolveVoiceConfig / voiceLabel。
  */
 
+/* 知名 OpenAI 兼容 API 预设：选供应商即预填 Base URL 与模型，用户只需填 API Key */
+const LLM_PROVIDERS = [
+  { id: 'deepseek', name: 'DeepSeek', baseUrl: 'https://api.deepseek.com/v1', model: 'deepseek-chat',
+    models: ['deepseek-chat', 'deepseek-reasoner'], keyHint: '在 platform.deepseek.com 充值后创建 API Key' },
+  { id: 'openai', name: 'OpenAI', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini',
+    models: ['gpt-4o-mini', 'gpt-4o', 'gpt-4.1-mini'], keyHint: '在 platform.openai.com 创建 API Key' },
+  { id: 'local', name: '本地 llama.cpp', baseUrl: 'http://127.0.0.1:8085/v1', model: 'local-model',
+    models: [], keyHint: '本地服务一般不需要 API Key' },
+  { id: 'kimi', name: 'Moonshot Kimi', baseUrl: 'https://api.moonshot.cn/v1', model: 'moonshot-v1-8k',
+    models: ['moonshot-v1-8k', 'moonshot-v1-32k', 'kimi-k2-0711-preview'], keyHint: '在 platform.moonshot.cn 创建 API Key' },
+  { id: 'qwen', name: '通义千问', baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen-plus',
+    models: ['qwen-plus', 'qwen-turbo', 'qwen-max'], keyHint: '在 dashscope.console.aliyun.com 创建 API Key' },
+  { id: 'glm', name: '智谱 GLM', baseUrl: 'https://open.bigmodel.cn/api/paas/v4', model: 'glm-4-flash',
+    models: ['glm-4-flash', 'glm-4-plus', 'glm-4.6'], keyHint: '在 bigmodel.cn 创建 API Key' },
+  { id: 'openrouter', name: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1', model: 'openai/gpt-4o-mini',
+    models: ['openai/gpt-4o-mini', 'deepseek/deepseek-chat', 'anthropic/claude-3.5-haiku'], keyHint: '在 openrouter.ai 创建 API Key' },
+  { id: 'siliconflow', name: '硅基流动', baseUrl: 'https://api.siliconflow.cn/v1', model: 'deepseek-ai/DeepSeek-V3',
+    models: ['deepseek-ai/DeepSeek-V3', 'Qwen/Qwen2.5-72B-Instruct'], keyHint: '在 cloud.siliconflow.cn 创建 API Key' },
+  { id: 'custom', name: '自定义', baseUrl: '', model: '', models: [], keyHint: '填任意 OpenAI 兼容端点' }
+];
+
+/* 从已保存的 API 配置里取当前生效的一套；老设置没有 llmProfiles 时回退到 settings.llm */
+function resolveLlm(settings) {
+  const profiles = Array.isArray(settings.llmProfiles) ? settings.llmProfiles : [];
+  const active = profiles.find((p) => p.id === settings.activeLlmId) || profiles[0];
+  if (active) {
+    return {
+      baseUrl: active.baseUrl || '',
+      apiKey: active.apiKey || '',
+      model: active.model || 'local-model',
+      temperature: active.temperature ?? 0.8,
+      stream: active.stream !== false,
+      name: active.name || ''
+    };
+  }
+  return settings.llm || {};
+}
+
+/* HTTP 状态码 → 人话提示，尤其 402 余额不足别让人误以为是插件坏了 */
+function explainHttpError(status, detail) {
+  const hint = {
+    400: '请求参数不对（检查模型名是否与供应商匹配）',
+    401: 'API Key 无效或没填',
+    402: '账户余额不足，请到对应平台充值（请求其实已连通）',
+    403: '没有权限访问该模型或地区受限',
+    404: '接口地址或模型名不对',
+    429: '请求太频繁或额度用尽，稍后再试',
+    500: '服务端临时故障',
+    502: '网关错误，稍后再试',
+    503: '服务暂不可用'
+  }[status] || '';
+  return 'LLM 返回 HTTP ' + status + (hint ? '：' + hint : '') + (detail ? '（' + String(detail).slice(0, 160) + '）' : '');
+}
+
 /* 组装发给 LLM 的 system 提示词：角色卡人设 + 输出格式约束 */
 function buildChatSystem(settings) {
   const cards = Array.isArray(settings.characterCards) ? settings.characterCards : [];
@@ -55,7 +109,7 @@ async function callLLM({ llm, messages, onDelta }) {
     clearTimeout(timer);
     let detail = '';
     try { detail = (await resp.json()).error?.message || (await resp.text()); } catch {}
-    throw new Error('LLM 返回 HTTP ' + resp.status + (detail ? '：' + String(detail).slice(0, 200) : ''));
+    throw new Error(explainHttpError(resp.status, detail));
   }
 
   // 非流式
@@ -121,7 +175,7 @@ async function chatSend({ text, settings, onDelta }) {
 
   let replyText;
   try {
-    replyText = await callLLM({ llm: settings.llm || {}, messages, onDelta });
+    replyText = await callLLM({ llm: resolveLlm(settings), messages, onDelta });
   } catch (err) {
     return { ok: false, error: String(err && err.message ? err.message : err) };
   }
@@ -204,4 +258,4 @@ async function chatSend({ text, settings, onDelta }) {
   };
 }
 
-globalThis.IrodoriChat = { buildChatSystem, callLLM, chatSend };
+globalThis.IrodoriChat = { LLM_PROVIDERS, resolveLlm, explainHttpError, buildChatSystem, callLLM, chatSend };

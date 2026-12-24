@@ -71,6 +71,13 @@ const DEFAULT_SETTINGS = {
     temperature: 0.8,
     stream: true
   },
+  // 多套已保存的 API 配置，方便一键切换模型；activeLlmId 指向当前生效的一套
+  llmProfiles: [
+    { id: 'local', name: '本地 llama.cpp', provider: 'local', baseUrl: 'http://127.0.0.1:8085/v1', apiKey: '', model: 'local-model', temperature: 0.8, stream: true },
+    { id: 'deepseek', name: 'DeepSeek', provider: 'deepseek', baseUrl: 'https://api.deepseek.com/v1', apiKey: '', model: 'deepseek-chat', temperature: 0.8, stream: true },
+    { id: 'openai', name: 'OpenAI', provider: 'openai', baseUrl: 'https://api.openai.com/v1', apiKey: '', model: 'gpt-4o-mini', temperature: 0.8, stream: true }
+  ],
+  activeLlmId: 'local',
   // 角色卡：system 提示词定义人设与说话风格；可编辑/新增/删除
   characterCards: [
     {
@@ -224,9 +231,28 @@ function maybeUpgradeHints(settings) {
   return Object.keys(patch).length ? { ...settings, ...patch } : settings;
 }
 
+function maybeUpgradeLlm(settings) {
+  // 老用户只有 settings.llm（可能已手填 DeepSeek 等），一次性转成 llmProfiles 里的一条，别丢配置
+  if (Array.isArray(settings.llmProfiles) && settings.llmProfiles.length) return settings;
+  const llm = settings.llm || {};
+  if (!llm.baseUrl) return settings;
+  const provider = (globalThis.IrodoriChat && globalThis.IrodoriChat.LLM_PROVIDERS || [])
+    .find((p) => llm.baseUrl.toLowerCase().includes(p.baseUrl.replace(/^https?:\/\//, '').split('/')[0]));
+  const profile = {
+    id: 'imported', name: (provider && provider.name) || '我的 API',
+    provider: (provider && provider.id) || 'custom',
+    baseUrl: llm.baseUrl,
+    apiKey: llm.apiKey || '',
+    model: llm.model || 'local-model',
+    temperature: llm.temperature ?? 0.8,
+    stream: llm.stream !== false
+  };
+  return { ...settings, llmProfiles: [profile], activeLlmId: profile.id };
+}
+
 async function getSettings() {
   const stored = await chrome.storage.local.get(null);
-  return maybeUpgradeHints({ ...DEFAULT_SETTINGS, ...stored });
+  return maybeUpgradeLlm(maybeUpgradeHints({ ...DEFAULT_SETTINGS, ...stored }));
 }
 
 async function setSettings(patch) {
@@ -706,7 +732,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         const settings = await getSettings();
         const system = IrodoriChat.buildChatSystem(settings);
         const res = await IrodoriChat.callLLM({
-          llm: settings.llm || {},
+          llm: IrodoriChat.resolveLlm(settings),
           messages: [{ role: 'system', content: system }, { role: 'user', content: '请只回复：测试通过' }]
         }).then(
           (text) => ({ ok: true, text: String(text || '').slice(0, 120) }),

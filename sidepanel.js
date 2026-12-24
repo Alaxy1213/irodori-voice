@@ -122,13 +122,68 @@ async function doSend() {
 
 /* --------------------------------------------------------------- 设置 UI */
 
+function llmProviderList() {
+  return (globalThis.IrodoriChat && globalThis.IrodoriChat.LLM_PROVIDERS) || [];
+}
+function currentProfile() {
+  const profiles = S.llmProfiles || [];
+  return profiles.find((p) => p.id === S.activeLlmId) || profiles[0] || S.llm || {};
+}
+
+function fillLLMUI() {
+  const providers = llmProviderList();
+  $('llmProvider').innerHTML = providers
+    .map((p) => '<option value="' + esc(p.id) + '">' + esc(p.name) + '</option>').join('');
+
+  const profiles = Array.isArray(S.llmProfiles) ? S.llmProfiles : [];
+  $('llmProfileSelect').innerHTML = profiles
+    .map((p) => '<option value="' + esc(p.id) + '">' + esc(p.name) + '</option>').join('');
+  const active = currentProfile();
+  $('llmProfileSelect').value = active.id || '';
+
+  fillLLMForm(active);
+}
+
+function fillLLMForm(p) {
+  $('llmBase').value = p.baseUrl || '';
+  $('llmKey').value = p.apiKey || '';
+  $('llmModel').value = p.model || '';
+  $('llmTemp').value = p.temperature ?? 0.8;
+  $('llmStream').checked = p.stream !== false;
+  $('llmProvider').value = p.provider || matchProviderByUrl(p.baseUrl) || 'custom';
+  updateModelList();
+  updateKeyHint();
+}
+
+function matchProviderByUrl(url) {
+  const u = String(url || '').toLowerCase();
+  const p = llmProviderList().find((x) => x.baseUrl && u.includes(x.baseUrl.replace(/^https?:\/\//, '').split('/')[0]));
+  return p ? p.id : 'custom';
+}
+
+function updateModelList() {
+  const p = llmProviderList().find((x) => x.id === $('llmProvider').value);
+  $('llmModelList').innerHTML = (p && p.models || [])
+    .map((m) => '<option value="' + esc(m) + '"></option>').join('');
+}
+
+function updateKeyHint() {
+  const p = llmProviderList().find((x) => x.id === $('llmProvider').value);
+  $('llmKeyHint').textContent = p ? p.keyHint || '' : '';
+}
+
+function readLLMForm() {
+  return {
+    baseUrl: $('llmBase').value.trim().replace(/\/+$/, ''),
+    apiKey: $('llmKey').value.trim(),
+    model: $('llmModel').value.trim() || 'local-model',
+    temperature: Number($('llmTemp').value),
+    stream: $('llmStream').checked
+  };
+}
+
 function fillSettings() {
-  const llm = S.llm || {};
-  $('llmBase').value = llm.baseUrl || '';
-  $('llmKey').value = llm.apiKey || '';
-  $('llmModel').value = llm.model || '';
-  $('llmTemp').value = llm.temperature ?? 0.8;
-  $('llmStream').checked = !!llm.stream;
+  fillLLMUI();
   $('chatAutoSpeak').checked = S.chatAutoSpeak !== false;
   $('endpoint').value = S.endpoint || 'http://127.0.0.1:7860';
   $('charBadge').textContent = charName();
@@ -158,16 +213,18 @@ function loadFmtText() {
   $('fmtExample').value = p ? p.example || '' : '';
 }
 
-async function saveLLM() {
-  const llm = {
-    baseUrl: $('llmBase').value.trim().replace(/\/+$/, ''),
-    apiKey: $('llmKey').value.trim(),
-    model: $('llmModel').value.trim() || 'local-model',
-    temperature: Number($('llmTemp').value),
-    stream: $('llmStream').checked
-  };
-  const res = await send({ type: 'settings:set', patch: { llm } });
-  if (res.ok) S = res.settings;
+async function saveCurrentProfile() {
+  const form = readLLMForm();
+  const profiles = [...(S.llmProfiles || [])];
+  const idx = profiles.findIndex((p) => p.id === S.activeLlmId);
+  if (idx >= 0) {
+    profiles[idx] = { ...profiles[idx], ...form, provider: $('llmProvider').value };
+    const res = await send({
+      type: 'settings:set',
+      patch: { llmProfiles: profiles, llm: form }
+    });
+    if (res.ok) S = res.settings;
+  }
 }
 
 async function checkSvc() {
@@ -207,12 +264,79 @@ function bind() {
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); doSend(); }
   });
 
-  // LLM 设置：失焦/切换即保存
+  // LLM 设置：字段改动自动存到当前配置
   ['llmBase', 'llmKey', 'llmModel', 'llmTemp', 'llmStream'].forEach((id) => {
-    $(id).addEventListener('change', saveLLM);
+    $(id).addEventListener('change', saveCurrentProfile);
   });
+
+  // 供应商预设：一键预填 Base URL + 模型（API Key 不动，用户只需补填）
+  $('llmProvider').addEventListener('change', () => {
+    const p = llmProviderList().find((x) => x.id === $('llmProvider').value);
+    if (p && p.baseUrl) $('llmBase').value = p.baseUrl;
+    if (p && p.model) $('llmModel').value = p.model;
+    updateModelList();
+    updateKeyHint();
+    saveCurrentProfile();
+  });
+
+  // 切换已保存配置
+  $('llmProfileSelect').addEventListener('change', async () => {
+    await saveCurrentProfile(); // 先存当前编辑
+    const res = await send({ type: 'settings:set', patch: { activeLlmId: $('llmProfileSelect').value } });
+    if (res.ok) S = res.settings;
+    fillLLMForm(currentProfile());
+    $('llmTest').textContent = '';
+  });
+
+  // 保存当前配置（改名字）
+  $('btnProfileSave').addEventListener('click', async () => {
+    await saveCurrentProfile();
+    const active = currentProfile();
+    const name = prompt('配置名称：', active.name || '我的 API');
+    if (!name) return;
+    const profiles = [...(S.llmProfiles || [])];
+    const idx = profiles.findIndex((p) => p.id === S.activeLlmId);
+    if (idx >= 0) {
+      profiles[idx].name = name.trim();
+      const res = await send({ type: 'settings:set', patch: { llmProfiles: profiles } });
+      if (res.ok) S = res.settings;
+      fillLLMUI();
+      $('llmTest').textContent = '已保存配置「' + name.trim() + '」';
+    }
+  });
+
+  // 另存为新配置
+  $('btnProfileNew').addEventListener('click', async () => {
+    const name = prompt('新配置名称：', '新 API 配置');
+    if (!name) return;
+    const form = readLLMForm();
+    const item = {
+      id: 'llm' + Date.now(), name: name.trim(),
+      provider: $('llmProvider').value, ...form
+    };
+    const profiles = [...(S.llmProfiles || []), item];
+    const res = await send({ type: 'settings:set', patch: { llmProfiles: profiles, activeLlmId: item.id, llm: form } });
+    if (res.ok) S = res.settings;
+    fillLLMUI();
+    $('llmTest').textContent = '已新建并切换到「' + name.trim() + '」';
+  });
+
+  // 删除当前配置
+  $('btnProfileDelete').addEventListener('click', async () => {
+    const profiles = (S.llmProfiles || []).filter((p) => p.id !== S.activeLlmId);
+    if (!profiles.length) { alert('至少保留一套配置'); return; }
+    const next = profiles[0];
+    const res = await send({
+      type: 'settings:set',
+      patch: { llmProfiles: profiles, activeLlmId: next.id, llm: next }
+    });
+    if (res.ok) S = res.settings;
+    fillLLMUI();
+    $('llmTest').textContent = '已删除';
+  });
+
   $('btnTestLLM').addEventListener('click', async () => {
-    await saveLLM();
+    await saveCurrentProfile();
     $('llmTest').textContent = '正在测试…';
     const res = await send({ type: 'chat:test' });
     $('llmTest').textContent = res.ok

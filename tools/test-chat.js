@@ -135,6 +135,32 @@ const chatApi = loadChat({
   ok('有打开旧模式控制台入口', /open-legacy-console/.test(bg) && /btnLegacy/.test(ph));
   ok('音色库支持 chat 站点', /\['gemini', 'deepseek', 'google', 'chat'\]/.test(bg));
 
+  // 供应商预设 / 配置解析 / 错误提示
+  const C = loadChat({});
+  ok('预置 DeepSeek / OpenAI / 本地 / Kimi 等供应商',
+    ['deepseek', 'openai', 'local', 'kimi', 'qwen', 'glm', 'openrouter'].every(
+      (id) => C.LLM_PROVIDERS.some((p) => p.id === id)));
+  const ds = C.LLM_PROVIDERS.find((p) => p.id === 'deepseek');
+  ok('DeepSeek 预设含正确地址与模型', ds.baseUrl.includes('api.deepseek.com') && ds.model === 'deepseek-chat');
+  const profSettings = {
+    llm: { baseUrl: 'http://old/v1', model: 'old-model' },
+    llmProfiles: [
+      { id: 'a', name: '本地', baseUrl: 'http://127.0.0.1:8085/v1', apiKey: '', model: 'local-model', stream: true },
+      { id: 'b', name: 'DeepSeek', baseUrl: 'https://api.deepseek.com/v1', apiKey: 'sk-x', model: 'deepseek-chat', stream: false }
+    ],
+    activeLlmId: 'b'
+  };
+  ok('resolveLlm 取当前激活配置', C.resolveLlm(profSettings).apiKey === 'sk-x' && C.resolveLlm(profSettings).model === 'deepseek-chat');
+  ok('resolveLlm 兼容老 llm 字段', C.resolveLlm({ llm: { baseUrl: 'http://x/v1', model: 'm' } }).model === 'm');
+  ok('402 错误提示为人话（余额不足）', /余额不足/.test(C.explainHttpError(402, 'Insufficient Balance')));
+  ok('401 错误提示为 API Key 问题', /API Key/.test(C.explainHttpError(401, '')));
+  const ph2 = fs.readFileSync(path.join(root, 'sidepanel.html'), 'utf8');
+  ok('UI 有配置切换/保存/另存/删除与供应商预设',
+    ['llmProfileSelect', 'btnProfileSave', 'btnProfileNew', 'btnProfileDelete', 'llmProvider', 'llmModelList']
+      .every((id) => ph2.includes('id="' + id + '"')));
+  ok('sidepanel 加载 chat.js 以取供应商预设', /src="chat\.js"/.test(ph2));
+  ok('background 有 maybeUpgradeLlm 迁移老配置', /function maybeUpgradeLlm/.test(bg));
+
   if (fails) { console.error(`\n${fails} 项失败`); process.exit(1); }
   console.log('\n全部通过：Side Panel 直接对话链路已打通。');
 })();

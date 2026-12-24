@@ -38,13 +38,25 @@
 
       <section class="set-sec">
         <h3>大语言 API（OpenAI 兼容）</h3>
+        <label>已保存配置<div class="row-between" style="margin:4px 0 0">
+          <select id="llmProfileSelect"></select>
+          <button id="btnProfileDelete" class="mini" title="删除当前配置">删</button>
+        </div></label>
+        <label>供应商预设（选后自动填地址与模型，只需填 Key）<select id="llmProvider"></select></label>
         <label>Base URL<input id="llmBase" type="text" spellcheck="false" placeholder="http://127.0.0.1:8085/v1" /></label>
         <label>API Key<input id="llmKey" type="password" spellcheck="false" placeholder="本地服务可留空" /></label>
-        <label>模型名<input id="llmModel" type="text" spellcheck="false" placeholder="local-model" /></label>
+        <label>模型名<input id="llmModel" type="text" spellcheck="false" placeholder="local-model" list="llmModelList" />
+          <datalist id="llmModelList"></datalist>
+        </label>
         <label class="inline">温度 <input id="llmTemp" type="number" min="0" max="2" step="0.1" /></label>
         <label class="inline"><input id="llmStream" type="checkbox" /> 流式输出</label>
-        <button id="btnTestLLM" class="btn small">测试连接</button>
+        <div class="row-between">
+          <button id="btnTestLLM" class="btn small">测试连接</button>
+          <button id="btnProfileSave" class="btn small primary">保存配置</button>
+          <button id="btnProfileNew" class="btn small">另存为…</button>
+        </div>
         <div id="llmTest" class="tip"></div>
+        <div id="llmKeyHint" class="tip"></div>
       </section>
 
       <section class="set-sec">
@@ -95,6 +107,7 @@
     </footer>
 
     <script src="protocol.js"></script>
+    <script src="chat.js"></script>
     <script src="sidepanel.js"></script>
   </body>
 </html>
