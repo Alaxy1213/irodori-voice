@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Irodori Voice",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "description": "自带侧边栏对话（可配 OpenAI 兼容 LLM、角色卡、输出格式）并接入 Irodori-TTS 输出日语语音 + 中文文本；同时保留 Gemini / DeepSeek / Google AI 网页自动朗读。",
   "minimum_chrome_version": "116",
   "permissions": ["storage", "offscreen", "sidePanel"],

@@ -161,6 +161,17 @@ const chatApi = loadChat({
   ok('sidepanel 加载 chat.js 以取供应商预设', /src="chat\.js"/.test(ph2));
   ok('background 有 maybeUpgradeLlm 迁移老配置', /function maybeUpgradeLlm/.test(bg));
 
+  // 视图切换健壮性（防止输入框消失）
+  const ps2 = fs.readFileSync(path.join(root, 'sidepanel.js'), 'utf8');
+  const pcss2 = fs.readFileSync(path.join(root, 'sidepanel.css'), 'utf8');
+  ok('单一 setView 统一控制三个区域', /function setView\(next\)/.test(ps2) &&
+    /\$\('settings'\)\.hidden = !inSettings/.test(ps2) &&
+    /\$\('chat'\)\.hidden = inSettings/.test(ps2) &&
+    /\$\('composer'\)\.hidden = inSettings/.test(ps2));
+  ok('⚙ 按钮切换设置↔对话', /setView\(view === 'settings' \? 'chat' : 'settings'\)/.test(ps2));
+  ok('init 时强制复位到对话视图', /setView\('chat'\)/.test(ps2));
+  ok('CSS 强制 [hidden] 生效', /\[hidden\] \{ display: none !important; \}/.test(pcss2));
+
   if (fails) { console.error(`\n${fails} 项失败`); process.exit(1); }
   console.log('\n全部通过：Side Panel 直接对话链路已打通。');
 })();

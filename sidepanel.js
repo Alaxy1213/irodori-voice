@@ -234,19 +234,23 @@ async function checkSvc() {
     : '连接失败：' + (res.error || '未知错误');
 }
 
+// 单一视图状态：设置 ↔ 对话，三个区域一起切换，杜绝 hidden 不同步导致输入框消失
+let view = 'chat';
+function setView(next) {
+  view = next;
+  const inSettings = next === 'settings';
+  $('settings').hidden = !inSettings;
+  $('chat').hidden = inSettings;
+  $('composer').hidden = inSettings;
+  $('btnSettings').textContent = inSettings ? '💬' : '⚙';
+  $('btnSettings').title = inSettings ? '返回对话' : '设置';
+}
+
 function bind() {
-  $('btnSettings').addEventListener('click', () => {
-    $('settings').hidden = false;
-    $('chat').hidden = true;
-    $('composer').hidden = true;
-  });
-  $('emptySettings').addEventListener('click', () => $('btnSettings').click());
-  const closeSettings = () => {
-    $('settings').hidden = true;
-    $('chat').hidden = false;
-    $('composer').hidden = false;
-  };
-  $('btnCloseSettings').addEventListener('click', closeSettings);
+  // ⚙ 变成真正的切换按钮：设置↔对话，配完点它就能回到输入框
+  $('btnSettings').addEventListener('click', () => setView(view === 'settings' ? 'chat' : 'settings'));
+  $('emptySettings').addEventListener('click', () => setView('settings'));
+  $('btnCloseSettings').addEventListener('click', () => setView('chat'));
 
   $('btnClear').addEventListener('click', async () => {
     if (!confirm('清空全部对话记录？')) return;
@@ -421,6 +425,7 @@ function bind() {
 
 (async function init() {
   bind();
+  setView('chat');
   const res = await send({ type: 'settings:get' });
   if (res.ok) S = res.settings;
   fillSettings();
