@@ -716,7 +716,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         sendResponse({ ok: true, settings: await getSettings() });
         return;
       }
-      if (msg.type === 'chat:send') {
+      if (msg.type === 'chat:send' || msg.type === 'chat:regenerate' || msg.type === 'chat:edit') {
         const settings = await getSettings();
         const rid = msg.requestId || String(Date.now());
         const onDelta = (full) => {
@@ -724,7 +724,26 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
             chrome.runtime.sendMessage({ type: 'chat:delta', requestId: rid, text: full });
           } catch {}
         };
-        const result = await chatSend({ text: msg.text, settings, onDelta });
+        const history = Array.isArray(settings.chatHistory) ? settings.chatHistory : [];
+        // 三种模式统一截断历史：
+        //  send       → 保留全部历史，追加新 user 消息
+        //  regenerate → 截到该 assistant 之前（含它对应的 user），不追加 user，只重算 assistant
+        //  edit       → 截到该 user 之前，用编辑后的文本追加新 user
+        let baseHistory = history;
+        let appendUser = true;
+        let text = msg.text;
+        if (msg.type === 'chat:regenerate') {
+          const idx = Number(msg.index);
+          baseHistory = history.slice(0, idx);
+          appendUser = false;
+          const prevUser = [...baseHistory].reverse().find((m) => m.role === 'user');
+          text = prevUser ? prevUser.text : '';
+        } else if (msg.type === 'chat:edit') {
+          const idx = Number(msg.index);
+          baseHistory = history.slice(0, idx);
+          appendUser = true;
+        }
+        const result = await chatSend({ text, baseHistory, appendUser, settings, onDelta });
         sendResponse({ ...result, requestId: rid });
         return;
       }
@@ -735,7 +754,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           llm: IrodoriChat.resolveLlm(settings),
           messages: [{ role: 'system', content: system }, { role: 'user', content: '请只回复：测试通过' }]
         }).then(
-          (text) => ({ ok: true, text: String(text || '').slice(0, 120) }),
+          (r) => ({ ok: true, text: String((r && r.content) || '').slice(0, 120) }),
           (err) => ({ ok: false, error: String(err && err.message ? err.message : err) })
         );
         sendResponse(res);

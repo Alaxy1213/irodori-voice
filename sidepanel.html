@@ -36,6 +36,14 @@
           <span class="chip-ico">🔊</span>
           <select id="quickVoice" aria-label="切换音色"></select>
         </label>
+        <button id="quickThink" class="think-chip" type="button" title="DeepSeek 思考模式开关">
+          <span>💭</span><span id="quickThinkLabel">思考</span>
+        </button>
+      </div>
+
+      <div id="billbar" class="billbar">
+        <span id="billPeak" class="bill-peak">—</span>
+        <span id="billTotal" class="bill-total">本轮 ¥0.0000 · 0 tok</span>
       </div>
 
       <main id="chat" class="chat">
@@ -84,6 +92,10 @@
         <div class="row-between">
           <label class="inline" style="margin:0">温度 <input id="llmTemp" type="number" min="0" max="2" step="0.1" /></label>
           <label class="inline" style="margin:0"><input id="llmStream" type="checkbox" /> 流式</label>
+        </div>
+        <div class="row-between" style="margin-top:8px">
+          <label class="inline" style="margin:0"><input id="llmThinking" type="checkbox" /> DeepSeek 思考模式</label>
+          <span id="thinkHint" class="tip" style="margin:0"></span>
         </div>
         <div class="row-between" style="margin-top:10px">
           <button id="btnTestLLM" class="btn small">测试连接</button>

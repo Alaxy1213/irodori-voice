@@ -129,7 +129,7 @@ const chatApi = loadChat({
     messages: [],
     onDelta: (t) => deltas.push(t)
   });
-  ok('流式累积出完整回复', /语速：0.9/.test(streamed));
+  ok('流式累积出完整回复', /语速：0.9/.test(streamed.content || streamed));
   ok('流式 onDelta 被逐步回调', deltas.length >= 2 && /台词/.test(deltas[deltas.length - 1]));
 
   ok('有打开旧模式控制台入口', /open-legacy-console/.test(bg) && /btnLegacy/.test(ph));
@@ -141,7 +141,7 @@ const chatApi = loadChat({
     ['deepseek', 'openai', 'local', 'kimi', 'qwen', 'glm', 'openrouter'].every(
       (id) => C.LLM_PROVIDERS.some((p) => p.id === id)));
   const ds = C.LLM_PROVIDERS.find((p) => p.id === 'deepseek');
-  ok('DeepSeek 预设含正确地址与模型', ds.baseUrl.includes('api.deepseek.com') && ds.model === 'deepseek-chat');
+  ok('DeepSeek 预设含正确地址与模型', ds.baseUrl.includes('api.deepseek.com') && ds.model === 'deepseek-flash');
   const profSettings = {
     llm: { baseUrl: 'http://old/v1', model: 'old-model' },
     llmProfiles: [
