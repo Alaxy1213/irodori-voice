@@ -1,0 +1,33 @@
+const fs=require('fs');
+const bg=fs.readFileSync(require('path').join(__dirname, '..', 'background.js'),'utf8');
+// 抽出 fetchJson 真身
+const s=bg.indexOf('async function fetchJson(');
+const e=bg.indexOf('/* ------------------------------------------------------------------- health */');
+const body=bg.slice(s,e);
+const fn=new Function('fetch','log','setTimeout', body+'\nreturn fetchJson;');
+(async()=>{
+  // 前两次 Failed to fetch，第三次成功
+  let calls=0;
+  const fakeFetch=async()=>{
+    calls++;
+    if(calls<3) throw new TypeError('Failed to fetch');
+    return { ok:true, text: async()=>'{"ok":true}' };
+  };
+  const fj=fn(fakeFetch,()=>{},(r)=>setImmediate(r)); // 加速重试延时
+  const res=await fj('http://127.0.0.1:7860/health',{},5000);
+  const ok1 = res.data.ok===true && calls===3; console.log((ok1?'PASS ':'FAIL ')+'网络层重试后成功', '| 调用次数:', calls);
+  // 4 次全失败应抛出
+  calls=0;
+  const failFetch=async()=>{ calls++; throw new TypeError('Failed to fetch'); };
+  const fj2=fn(failFetch,()=>{},(r)=>setImmediate(r));
+  let threw=false;
+  try{ await fj2('http://127.0.0.1:7860/health',{},5000); }catch(e){ threw=/failed to fetch/i.test(e.message); }
+  console.log((threw&&calls===4?'PASS ':'FAIL ')+'耗尽重试后抛错', '| 调用次数:', calls);
+  // HTTP 500 不重试
+  calls=0;
+  const httpErr=async()=>{ calls++; return { ok:false, status:500, text: async()=>'err' }; };
+  const fj3=fn(httpErr,()=>{},(r)=>setImmediate(r));
+  await fj3('http://x',{},5000);
+  console.log((calls===1?'PASS ':'FAIL ')+'HTTP 500 不重试');
+  if(!(ok1 && threw && calls===1)) process.exit(1);
+})();

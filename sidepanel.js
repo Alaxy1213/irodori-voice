@@ -411,9 +411,20 @@ async function switchChar(id) {
 }
 
 /* --------------------------------------------------------------- 声音栏目 */
-async function loadCatalog() {
-  const res = await send({ type: 'catalog' });
-  if (res && res.ok && Array.isArray(res.voices)) catalog = res;
+async function loadCatalog(force = false) {
+  const res = await send({ type: 'catalog', force });
+  const errEl = $('catalogErr');
+  if (res && res.ok && Array.isArray(res.voices) && res.voices.length) {
+    catalog = res;
+    errEl.hidden = true;
+    // 服务刚就绪时也顺带刷新连接状态
+    checkSvc();
+  } else {
+    errEl.hidden = false;
+    errEl.textContent = '音色列表拉取失败：' + (res && res.error ? res.error : 'TTS 服务未就绪') + '。启动服务后点「↻ 刷新音色」。';
+    // 服务加载模型期间可能还没起，5 秒后自动重试一次
+    if (!force) setTimeout(() => loadCatalog(true), 5000);
+  }
   fillVoicePane();
   refreshQuickbar();
 }
@@ -611,9 +622,10 @@ function bind() {
     const res = await send({ type: 'settings:set', patch: { endpoint } });
     if (res.ok) S = res.settings;
     checkSvc();
-    loadCatalog();
+    loadCatalog(true);
   });
   $('btnVoices').addEventListener('click', () => send({ type: 'open-voices', site: 'chat' }));
+  $('btnRefreshCatalog').addEventListener('click', () => loadCatalog(true));
   $('btnLegacy').addEventListener('click', () => send({ type: 'open-legacy-console' }));
 }
 

@@ -294,22 +294,39 @@ function bufToBase64(buffer) {
   return btoa(binary);
 }
 
+/**
+ * 带网络层重试的 JSON fetch。
+ * TTS 服务刚开机加载模型时，端口可能还没监听，会短暂报 TypeError: Failed to fetch；
+ * 只针对这种网络层错误重试（不重试 HTTP 4xx/5xx，也不重试超时），覆盖启动窗口。
+ */
 async function fetchJson(url, options = {}, timeoutMs = 10000) {
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
-  try {
-    const resp = await fetch(url, { ...options, signal: ctrl.signal });
-    const text = await resp.text();
-    let data = null;
+  const delays = [700, 1500, 2500]; // 累计约 4.7s，覆盖服务启动瞬间
+  let lastErr = null;
+  for (let attempt = 0; attempt <= delays.length; attempt += 1) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
     try {
-      data = text ? JSON.parse(text) : null;
-    } catch {
-      data = { detail: text.slice(0, 400) };
+      const resp = await fetch(url, { ...options, signal: ctrl.signal });
+      const text = await resp.text();
+      let data = null;
+      try {
+        data = text ? JSON.parse(text) : null;
+      } catch {
+        data = { detail: text.slice(0, 400) };
+      }
+      return { resp, data };
+    } catch (err) {
+      lastErr = err;
+      const msg = String(err && err.message ? err.message : err);
+      const isNetErr = /failed to fetch|networkerror|load failed/i.test(msg);
+      if (!isNetErr || attempt >= delays.length) throw err;
+      log('tts fetch retry', attempt + 1, url);
+      await new Promise((r) => setTimeout(r, delays[attempt]));
+    } finally {
+      clearTimeout(timer);
     }
-    return { resp, data };
-  } finally {
-    clearTimeout(timer);
   }
+  throw lastErr;
 }
 
 /* ------------------------------------------------------------------- health */
@@ -336,7 +353,11 @@ async function health(endpoint) {
     return {
       ok: false,
       endpoint: base,
-      error: /abort/i.test(msg) ? '连接超时' : '连不上本地服务：' + msg
+      error: /abort/i.test(msg)
+        ? '连接超时'
+        : /failed to fetch|networkerror/i.test(msg)
+          ? '连不上 TTS 服务（服务可能未启动或正在加载模型，请双击整合包「一键启动.bat」，等托盘出现后再点「保存并连接」）'
+          : '连不上本地服务：' + msg
     };
   }
 }
