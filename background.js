@@ -268,14 +268,28 @@ async function setupSidePanel() {
   }
 }
 
-chrome.runtime.onInstalled.addListener(async () => {
-  const stored = await chrome.storage.local.get(null);
-  if (!Object.keys(stored).length) {
-    await chrome.storage.local.set(DEFAULT_SETTINGS);
-  }
-  await setupSidePanel();
+// 兜底：任何未捕获的 Promise 拒绝都记录下来，避免 Chrome 在扩展页挂「错误」红标
+self.addEventListener('unhandledrejection', (ev) => {
+  log('unhandled rejection', String(ev && ev.reason ? (ev.reason.message || ev.reason) : ev));
+  if (ev && typeof ev.preventDefault === 'function') ev.preventDefault();
 });
-chrome.runtime.onStartup.addListener(setupSidePanel);
+self.addEventListener('error', (ev) => {
+  log('uncaught error', String(ev && ev.message ? ev.message : ev));
+  if (ev && typeof ev.preventDefault === 'function') ev.preventDefault();
+});
+
+chrome.runtime.onInstalled.addListener(async () => {
+  try {
+    const stored = await chrome.storage.local.get(null);
+    if (!Object.keys(stored).length) {
+      await chrome.storage.local.set(DEFAULT_SETTINGS);
+    }
+    await setupSidePanel();
+  } catch (err) {
+    log('onInstalled failed', String(err && err.message ? err.message : err));
+  }
+});
+chrome.runtime.onStartup.addListener(() => { setupSidePanel().catch(() => {}); });
 setupSidePanel();
 
 /* ------------------------------------------------------------------ helpers */
@@ -742,7 +756,9 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         const rid = msg.requestId || String(Date.now());
         const onDelta = (full) => {
           try {
-            chrome.runtime.sendMessage({ type: 'chat:delta', requestId: rid, text: full });
+            // 侧边栏可能已关闭，sendMessage 会 reject，必须接住避免未捕获异常
+            const p = chrome.runtime.sendMessage({ type: 'chat:delta', requestId: rid, text: full });
+            if (p && typeof p.catch === 'function') p.catch(() => {});
           } catch {}
         };
         const history = Array.isArray(settings.chatHistory) ? settings.chatHistory : [];

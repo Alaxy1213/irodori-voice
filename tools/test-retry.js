@@ -30,4 +30,17 @@ const fn=new Function('fetch','log','setTimeout', body+'\nreturn fetchJson;');
   await fj3('http://x',{},5000);
   console.log((calls===1?'PASS ':'FAIL ')+'HTTP 500 不重试');
   if(!(ok1 && threw && calls===1)) process.exit(1);
+
+// 未捕获异常防护（避免扩展页挂「错误」红标）
+const bgAll = fs.readFileSync(require('path').join(__dirname, '..', 'background.js'), 'utf8');
+const sp = fs.readFileSync(require('path').join(__dirname, '..', 'sidepanel.js'), 'utf8');
+const guards = [
+  ['unhandledrejection 兜底', /addEventListener\('unhandledrejection'/.test(bgAll)],
+  ['uncaught error 兜底', /addEventListener\('error'/.test(bgAll)],
+  ['onInstalled 包 try', /onInstalled\.addListener\(async \(\) => \{[\s\S]{0,40}try/.test(bgAll)],
+  ['chat:delta sendMessage 接住 reject', /chat:delta'[\s\S]{0,120}\.catch\(\(\) => \{\}\)/.test(bgAll)],
+  ['sidepanel init 包 try', /async function init\(\) \{[\s\S]{0,20}try/.test(sp)]
+];
+for (const [name, ok] of guards) console.log((ok ? 'PASS ' : 'FAIL ') + name);
+if (guards.some(([, ok]) => !ok)) process.exit(1);
 })();

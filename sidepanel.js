@@ -630,14 +630,18 @@ function bind() {
 }
 
 (async function init() {
-  bind();
-  setView('chat');
-  setTab('llm');
-  const res = await send({ type: 'settings:get' });
-  if (res.ok) S = res.settings;
-  fillSettings();
-  renderMessages();
-  loadCatalog();
-  // 每分钟刷新一次峰谷时段显示
-  setInterval(refreshBillbar, 60000);
+  try {
+    bind();
+    setView('chat');
+    setTab('llm');
+    const res = await send({ type: 'settings:get' });
+    if (res.ok) S = res.settings;
+    fillSettings();
+    renderMessages();
+    loadCatalog();
+    // 每分钟刷新一次峰谷时段显示
+    setInterval(refreshBillbar, 60000);
+  } catch (err) {
+    console.warn('[Irodori] sidepanel init failed', err);
+  }
 })();
