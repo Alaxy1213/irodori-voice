@@ -43,4 +43,17 @@ const guards = [
 ];
 for (const [name, ok] of guards) console.log((ok ? 'PASS ' : 'FAIL ') + name);
 if (guards.some(([, ok]) => !ok)) process.exit(1);
+
+// 备份与恢复
+const ph = fs.readFileSync(require('path').join(__dirname, '..', 'sidepanel.html'), 'utf8');
+const sp2 = fs.readFileSync(require('path').join(__dirname, '..', 'sidepanel.js'), 'utf8');
+const backupChecks = [
+  ['有导出/导入按钮与文件选择器', /id="btnExport"/.test(ph) && /id="btnImport"/.test(ph) && /id="importFile"/.test(ph)],
+  ['导出含 settings 的完整 JSON', /settings: res\.settings/.test(sp2) && /irodori-voice-backup-/.test(sp2)],
+  ['导入校验备份格式', /'llmProfiles' in patch \|\| 'chatHistory' in patch/.test(sp2)],
+  ['导入后恢复 UI 与消息', /fillSettings\(\);[\s\S]{0,40}renderMessages\(\)/.test(sp2)]
+];
+for (const [name, ok] of backupChecks) console.log((ok ? 'PASS ' : 'FAIL ') + name);
+if (backupChecks.some(([, ok]) => !ok)) process.exit(1);
+
 })();

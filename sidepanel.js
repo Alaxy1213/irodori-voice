@@ -627,6 +627,52 @@ function bind() {
   $('btnVoices').addEventListener('click', () => send({ type: 'open-voices', site: 'chat' }));
   $('btnRefreshCatalog').addEventListener('click', () => loadCatalog(true));
   $('btnLegacy').addEventListener('click', () => send({ type: 'open-legacy-console' }));
+
+  // 备份与恢复：导出/导入全部设置（含 API Key、角色卡、聊天记录）
+  $('btnExport').addEventListener('click', async () => {
+    const res = await send({ type: 'settings:get' });
+    if (!res.ok) { $('backupMsg').textContent = '读取设置失败'; return; }
+    const data = { app: 'Irodori Voice', version: 1, exportedAt: new Date().toISOString(), settings: res.settings };
+    const blob = new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'irodori-voice-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    $('backupMsg').textContent = '已导出备份文件（含 API Key，请妥善保管）。';
+  });
+  $('btnImport').addEventListener('click', () => $('importFile').click());
+  $('importFile').addEventListener('change', async (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const obj = JSON.parse(text);
+      const patch = obj && obj.settings ? obj.settings : obj;
+      if (!patch || typeof patch !== 'object' || !('llmProfiles' in patch || 'chatHistory' in patch || 'characterCards' in patch)) {
+        $('backupMsg').textContent = '不是有效的 Irodori Voice 备份文件';
+        return;
+      }
+      if (!confirm('导入会覆盖当前设置与聊天记录，确定继续？')) return;
+      const res = await send({ type: 'settings:set', patch });
+      if (res.ok) {
+        S = res.settings;
+        fillSettings();
+        renderMessages();
+        $('backupMsg').textContent = '导入成功，已恢复 API 配置、角色卡与聊天记录。';
+        setStatus('备份已恢复', true);
+      } else {
+        $('backupMsg').textContent = '导入失败：' + (res.error || '未知错误');
+      }
+    } catch (err) {
+      $('backupMsg').textContent = '导入失败：文件格式不对';
+    } finally {
+      $('importFile').value = '';
+    }
+  });
 }
 
 (async function init() {

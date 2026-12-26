@@ -164,6 +164,17 @@
           <button id="btnLegacy" class="btn small ghost">打开网页模式控制台</button>
         </div>
       </section>
+
+      <section class="set-sec">
+        <h3>备份与恢复</h3>
+        <div class="tip">移除或重装扩展会清空本地数据（API Key、聊天记录、角色卡）。导出备份，重装后导入即可还原。</div>
+        <div class="row-between" style="margin-top:8px">
+          <button id="btnExport" class="btn small">⬇ 导出备份</button>
+          <button id="btnImport" class="btn small">⬆ 导入备份</button>
+        </div>
+        <input id="importFile" type="file" accept="application/json,.json" hidden />
+        <div id="backupMsg" class="tip"></div>
+      </section>
     </div>
 
     <script src="protocol.js"></script>
